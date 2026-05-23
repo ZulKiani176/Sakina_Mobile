@@ -1,0 +1,1026 @@
+## Glossary of terms
+This application serves a religious-practice domain. The following terms are used throughout this report and are defined here for clarity.
+Salah (prayer)- The five obligatory daily prayers observed by Muslims, eachperformed within a defined time window. The five are namedFajr(dawn),Dhuhr(midday),Asr(afternoon),Maghrib(sunset) andIsha(night).
+Prayer times- The specific clock times at which each of the five daily prayers becomes due. They depend on the date and the geographic location of the user and are calculated astronomically. Sakina retrieves them from a public web API.
+Qibla- The direction a Muslim face when praying, namely the direction of the Kaaba in Mecca. From any location on earth this is a single compass bearing, calculated from the user's coordinates and the fixed coordinates of the Kaaba.
+Kaaba- The building in Mecca, Saudi Arabia, towards which all Muslims direct their prayer. Its location is a fixed geographic coordinate (latitude 21.4225, longitude 39.8262).
+Dhikr- The practice of repeating short devotional phrases as a form of remembrance. Common phrases includeSubhanAllah,AlhamdulillahandAllahu Akbar. A dhikr is typically repeated a set number of times, such as 33 or 99.
+Tasbeeh- A counting aid, traditionally a string of beads, used to keep track of the number of repetitions while performing dhikr. In Sakina the tasbeeh is implemented as a digital counter.
+Imam- The religious leader of a mosque, who leads congregational prayers and serves the mosque's community. In Sakina, an Imam is a verified user who manages a mosque profile.
+Mosque- A place of communal worship for Muslims. In Sakina, a mosque is a community node that members can discover and follow.
+Jummah- The congregational prayer held at midday on Fridays, which carries particular communal importance. A mosque advertises its Jummah time to its followers.
+Madrasah- An educational institution, often attached to a mosque, providing religious instruction. The term appears in sample mosque content.
+Assalamu alaikum- A standard Arabic greeting meaning "peace be upon you", used as the welcome message on the application's home screen.
+## 1. Introduction
+## 1.1 Overview
+Sakina is a native Android application that serves as a daily companion for Muslim users, bringing the routine acts of personal worship and the life of a local mosque community into a single mobile solution. The namesakinadenotes tranquillity, and the application is designed around that idea: reducing the friction involved in everyday religious practice so that a user can count dhikr, find the direction of prayer, check prayer times, record which prayers they have completed, keep personal reflections, and stay connected to their mosque, all from one place.
+Theapplication was developed as a prototype in response to a defined brief: to design, implement, test and document a native mobile solution that follows industry best practice and meaningfully interacts with a secured web service. The use cases were chosen to be substantial enough to exercise the full software development lifecycle, from data design through to instrumented UI testing, while remaining coherent as a single product with a clear audience.
+## 1.2 Users and roles
+Sakina is built around threekinds of authenticated user, and the distinction between them is enforced throughout the system rather than being a surface-level UI difference. The UserRole enumeration defines five values: MEMBER, PENDING_IMAM, IMAM, ADMIN, and UNKNOWN.
+AMemberis the core user. They use the application for personal spiritual practice and may follow a single local mosque to receive its announcements. AnImamcan do everything a Member can do and additionally manages a mosque profile and posts announcements to that mosque's followers. AnAdmingoverns the platform: they review applications from prospective Imams, and they moderate the user base by changing roles, suspending or reactivating accounts, and removing profiles or mosques. The two remaining roles are transitional or defensive: PENDING_IMAM is the state of a user who has requested Imam privileges but has not yet been verified, and UNKNOWN is a catch-all that ensures a user with no valid role is never granted access to privileged functionality.
+This three-sided structure is what gives the application its depth. It is not simply a personal-worship app with an admin panel bolted on; the Imam verification workflow connects the three roles into a single coherent process, and that process is the central use case the rest of this report returns to repeatedly.
+## 1.3 Scope of the solution
+The implemented application delivers the following functionality.
+For personal worship, available to every authenticated user, Sakina provides a tasbeeh (dhikr counter) with selectable dhikr types, configurable targets, and a saved session history; a qibla compass that computes the bearing to the Kaaba from the device's current location; a prayer-times screen backed by a third-party public API; a prayer log in which the user records the status of each of the five daily prayers; and a personal notes feature supporting tags and an optional link to a dhikr type.
+For community, a Member can discover local mosques, follow one, and view its announcement feed. An Imam can edit their mosque's profile and create, edit, pin and delete announcements. An Admin works through a verification queue to approve or reject Imam applications, and manages users and mosques through dedicated administrative screens.
+Authentication and account lifecycle are handled end to end: email and password registration, email verification, password reset and change, role-aware routing on launch, and a suspended-account state that blocks access while preserving the user's data.
+The application is explicitly a prototype, and certain boundaries were drawn deliberately. Administrative deletion of a user removes that user's profile data but does not delete their underlying authentication identity, because deleting an arbitrary authentication account is a privileged server-side operation outside the reach of a mobile client. A small number of fields in the data model, such as a saved home location, were designed as future-facing extension points and are documented as such rather than presented as working features. These boundaries are revisited honestly in the limitations section, and stating them here is itself part of a considered design.
+## 1.4 Technical approach
+Sakina is a single-Activity Jetpack Compose application targeting Android API level 35 and written in Kotlin. It follows the Model-View-ViewModel pattern with a unidirectional data flow, and uses a repository layer to isolate the rest of the application from its data sources. It is built on a hybrid persistence model: user data, shared community data, verification requests and administrative audit logs are stored in Cloud Firestore, while public prayer-times data retrieved from the AlAdhan API is cached locally in a Room database.
+The web service the application creates and secures is the Firestore backend together with the server-side security rules that govern access to it. Those rules are not configuration; they are authorisation logic that executes on Google's infrastructure for every read and write, and they are what make the application's role model trustworthy. Firebase Authentication provides the identity layer that the web service trusts, and the AlAdhan API is consumed as a separate, third-party public service rather than one the application itself provides. Thisdistinction is maintained deliberately throughout the report: Sakina creates and secures one web service and consumes one external API.
+## 1.5 Structure of this report
+The remainder of this report follows the structure of the development process and of the assessment criteria. Section 2 discusses the design decisions made before and during implementation, covering the application and data designs, the choice of components, the architecture, and the adaptation to different device formats. Section 3 discusses implementation, examining how the design became working code, how the web service was built and secured, and which security features were applied. Section 4 discussestesting, covering the methods chosen, the tools used, and a critical evaluation of what was and was not verified. Throughout, the report reflects on how prior learning from earlier modules influenced the decisions made, and it closes with an honest assessment of the solution's limitations and the work that would follow in a production setting.
+## 2. Design Decisions
+## 2.1 Considerations behind the design
+The design of Sakina began not with screens but with its audience. Sakina serves a religious-practice domain with a genuine three-sided structure rather than a single-user utility, and that decision shaped everything that followed, because a system with Members, Imams and Admins is a system of differential trust, and differential trust is a design problem before it is an implementation problem.
+The primary design consideration was who is allowed to do what, and how that is enforced. A Member should manage only their own worship data and follow a mosque, never post announcements or approve another user. An Imam should manage exactly one mosque, the one they were verified against, not arbitrary mosques. An Admin should moderate the platform but should not be able to silently elevate themselves or impersonate an Imam. These are questions of data ownership and authorisation, and they determined how the data was structured (Section 2.5) and how the architecture isolates trust (Section 2.3).
+A second consideration was the context of use. Sakina is used in short, frequent interactions: a user opens it to count a dhikr, to check whether they have prayed Asr, or to glance at their mosque's announcements. The design therefore favours low-friction, single-purpose screens reachable in one tap from a persistent navigation surface, rather than deep hierarchies. The home screen was deliberately designed as a role-aware dashboard, so the first thing each user sees is relevant to them: a Member sees prayer and worship summaries, an Imam sees a management workspace, an Admin sees moderation tools.
+A third consideration was inclusivity. Sakina stores an accessibility preference for each user and applies a high-contrast theme when it is enabled, so the preference follows the useracross devices rather than being a setting tied to one phone. Designing accessibility in from the data model, rather than retrofitting it, draws directly on earlier work. In an Agile Software Development module I built the front end of a Leave Booking System and worked with the Web Content Accessibility Guidelines as a design constraint from the wireframing stage onward: that project included a colour-safe mode, skip-to-content links, consistent focus styling for keyboard users, status messages announced toscreen readers, and the principle that meaning must never be carried by colour alone. That experience established the habit of treating accessibility as a first-class design requirement, and it is the reason Sakina's accessibility preference is a stored user property rather than an afterthought.
+The design was also produced through a deliberate, staged process rather than by moving straight to a finished interface. The same Agile module taught a progression from a sitemap, to low-fidelity sketches, to high-fidelity wireframes, to build, with design treated as tracked work. Sakina followed the same progression. The screens were first explored as rough low-fidelity sketches to settle layout and flow before any detailed visual design was committed.
+Figure 1 shows these initial sketches. They were used only to decide where elements would sit and how a user would move between screens, deliberately kept rough so that effort was not wasted polishing a layout that might change.
+[FIGURE 1 — low-fidelity sketches of the Sakina screens]
+Figure 1. Low-fidelity sketches produced before the high-fidelity Figma designs, used to settle layout and navigation flow.
+Only once the layouts were settled were the full high-fidelity designs produced in Figma. Working in this order meant that the expensive, detailed design work was done against decisions that had already been tested cheaply, which is the value of the staged process.
+Although Sakina was an individual project rather than a team one, an Agile working style still proved valuable. The Agile module taught the value of iterative, incremental delivery: building in small increments, reviewing each one, and refining rather than attempting a single large uncontrolled build. Applied to a solo project, this meant the application was developed feature by feature, with each feature brought to a working state and improved before the next was started, and with outstanding and in-progress work tracked visibly on a Kanban board.
+Figure 2 shows the board used to manage this work. Trackingtasks visibly kept the scope under control and made it natural to revisit earlier decisions when a later feature exposed their weaknesses, which is how several of the design decisions discussed later were arrived at.
+[FIGURE 2 — Kanban board used to track Sakina's development tasks]
+Figure 2. The Kanban board used to track development tasks, applying an iterative Agile working style to a solo project.
+The most influential piece of prior learning, however, concerns trust. In an object-oriented programming module I designed and built the back end of that same Leave Booking System: a service with Employee, Manager and Admin roles, a leave request-and-approval workflow, and authorisation enforced on the server. Two lessons from that work shaped Sakina directly. The first is that a request-and-approval workflow is a reusable shape: a user submits a request, a privileged user reviews it, and an approval changes the requester's standing in the system. Sakina's Imam verification flow is recognisably the same pattern, and having modelled it once before meant it could be adapted rather than rediscovered. The second, and more important, is that authorisation cannot be delegated to the user interface, a point developed in Section 2.3. That module was also my first experience of designing a database schema, which is why the data design in Section 2.5 is treated as a deliberate, justified activity.
+## 2.2 Selection of components, including navigation
+Sakina is built entirely with Jetpack Compose, the modern toolkit for building Android interfaces. Components were chosen by fitting each one to the purpose of the interaction rather than reaching for a default. The complete set of screen designs, for both mobile and tablet formats, is held in the project's Figma file:
+Figma designs:https://www.figma.com/design/5eYB4bXdX41guj9w93msom/Islamic-companion-app-screens
+Figure 3 shows the overview of these designs. Every screen the application provides, across all three roles and both device formats, was designed here before it was built.
+[FIGURE 3 — Figma overview board showing the Sakina screen designs]
+Figure 3. The Figma design file, containing high-fidelity designs for every screen in both mobile and tablet formats.
+Navigation was the most consequential component choice, because navigation in Sakina depends on both the user's role and the size of their device. Before discussing the navigation components themselves, it is worth showing how the set of destinations is defined, because that definition is what the components draw upon.
+Figure 4 shows NavScreen.kt, the single file that lists every screen the application can navigate to.
+[FIGURE 4 - NavScreen.kt]
+As Figure 4 shows, every destination in the application is listed as a named entry inside a single sealed class. A sealed class is a fixed, closed list of options that the compiler knows in full. Listing the destinations this way, rather than as scattered text labels, means a mistyped destination name cannot slip through unnoticed: the application would not compile. Thefigure also shows two kinds of destination. A plain NavScreen is any screen the user can reach. The BottomNavDestination shown at the bottom of the figure is a more specific kind that can additionally appear in the main navigation bar, so it carries the extra information a navigation bar needs, namely a readable label and an icon. Destinations that need information passed to them, such as MosqueDetail, provide a small createRoute helper so that this information is supplied in a controlled, predictable way.
+This matters because it makes the navigation structure safe and self-documenting. The full list of where a user can go is in one place, the compiler guarantees it is internally consistent, and the distinction between an ordinary screen and a main-navigation destination is built into the design rather than left to convention.
+On phones, the main navigation is a bottom navigation bar, a strip of tabs along the bottom of the screen. Bottom navigation was taught directly in the module, and it suits Sakina because each role has only a small number of frequently-used destinations that should always be one tap away.
+Figure 5 shows how a single tab in that bar is built.
+[FIGURE 5 - BottomNavBar.kt, NavigationBarItem]
+As Figure 5 shows, each tab knows whether it is the one currently open, and it only performs a navigation when the user taps a tab they are not already on. The three settings inside thenavigation call, popUpTo, launchSingleTop and restoreState, together solve a common navigation problem: without them, repeatedly switching tabs would silently pile up a long history of screens behind the user and lose each tab's scroll position. With them, switching tabs behaves the way a user expects, and each tab remembersits own state. The figure also shows that the tab is given a spoken description and a spoken state, "Selected" or "Not selected". This means a visually impaired user relying on a screen reader is told both what each tab is and whether it is currently active.
+This matters for two reasons. It makes the everyday behaviour of the application correct rather than subtly broken, and the spoken descriptions are a concrete piece of accessibility work that, as Section 4 explains, also makes the interface reliably testable.
+On larger screens a bottom bar is a poor fit, because it wastes the available width and is awkward to reach on a tablet held in landscape. Primary navigation is therefore moved to a navigation rail, a vertical strip of the same destinations down the side of the screen. The navigation rail was not part of the taught material; it was identified through independent research into Google's Material Design guidance for larger screens, where the rail is the recommended replacement for bottom navigation. The rail is implemented in SakinaNavigationRail.kt and behaves identically to the bottom bar, simply in a different position.
+The third navigation component is a navigation drawer, a panel that slides in from the side. Navigation drawers were also taught in the module. The drawer holds the application's secondary destinations, namely Profile, Notes, Find a mosque, Settings and Sign out, which are visited occasionally rather than constantly. It also serves as the application's identity panel, showing the user's initial, name, email, and a coloured badge for their role.
+Figure 6 shows how that role badge is built.
+[FIGURE 6 - SakinaDrawer.kt, RoleBadge]
+As Figure 6 shows, the badge chooses a label and a colour pairing for each of the five possible roles. The when statement covers every role, and because the list of roles is fixed and known, the compiler will not allow a role to be left unhandled. If a sixth role were ever added to the application, the code in Figure 6 would refuse to compile until that new role was given a badge.
+This matters because it gives the user a constant, visible confirmation of the role they are operating as, and it does so in a way that cannot fall out of step with the rest of the application as it changes.
+The three navigation components, the bar, the rail and the drawer, all draw the same list of destinations for a given role. That list is produced by one function, shown in Figure 7, which is defined in a single file and used by both the bar and the rail.
+[FIGURE 7 - navigation/RoleDestinations.kt]
+As Figure 7 shows, an Imam's destinations end with Manage, an Admin's areentirely moderation tools, and every other user receives the standard worship-focused set. This function is the single source of truth for role-based navigation.
+This matters because the phone and the tablet draw their navigation from the same function. There is exactly one definition of what an Admin sees, so the two device formats can never disagree. This is a direct evolution of the Agile module, where a single application shell combined with role-based routing produced three different dashboards from one consistent frame; Sakina applies the same principle here.
+Beyond navigation, the application uses a small library of reusable components so that the same patterns are built once and reused everywhere. It includes a standard primary and secondary button, a styled text field with built-in error display, a standard card, consistent components for empty, loading and error states, and a branded logo and authentication panel. Building this library was a quality decision: an application is far easier to maintain, and looks far more consistent, when a button is defined once rather than re-styled on every screen. It also helped testing, because a single, consistently-described component can be located reliably by an automated test. For the remaining cases, standard Material components were used for their conventional purposes: switches for on-and-off settings, cards for tappable summary items, and text fields for forms.
+## 2.3 Architectural design
+Sakina follows the Model-View-ViewModel pattern, a standard way of structuring an application so that the screen, the logic, and the data are kept separate. It places a repository layer beneath this to handle data access, and uses a tool called Hilt to supply eachpart with the other parts it depends on. The architecture is the part of the design that most directly addresses the question of trust raised in Section 2.1.
+The folder structure reflects the architecture. The code is separated into distinct areas: data for the data models and the repositories that fetch and store them, presentation for the screens and their logic, navigation for the navigation structure, di for the dependency-injection setup, and ui for the visual theme. The deliberate result of this separation is that a screen cannot reach the data directly. A screen depends on a ViewModel, a ViewModel depends on a repository, and only a repository knows aboutthe actual data sources. Figure 8 shows this arrangement.
+[FIGURE 8 - the application architecture diagram]
+Figure 8. The Sakina architecture: screens never access data sources directly; every request passes through a ViewModel and then a repository.
+As Figure 8 shows, the application is arranged in four layers, and requests flow strictly downward through them. This matters because it means each layer hasone job, the layers can be understood and changed independently, and, as explained below, the data layer can be swapped for a test version without the screens being aware of it.
+This arrangement rests on object-oriented design principles. Each part of the code has a single, clear responsibility: a data model represents one kind of thing, a repository handles one kind of data, a ViewModel runs one screen. This discipline was established in the object-oriented programming module, where the Leave Booking System back end was organised into a controller layer, database-mapped entity classes, and a repository layer for data access, and used inheritance deliberately, with a base user class extended by specialisedAdmin and Manager classes. Sakina applies the same thinking on a new platform: the parts are different, but the principle that a system is easier to understand, test and change when it is built from small, single-purpose pieces is the same, and was learned before this project.
+The separation is made concrete by defining each repository first as an interface, a statement of what it must be able to do, with no detail of how. Figure 9 shows the interface for the Tasbeeh repository.
+[FIGURE 9 - TasbeehRepository.kt]
+As Figure 9 shows, the interface states only three capabilities, observing a user's sessions, saving a session, and deleting one, and says nothing about where the data is kept. Reading is offered as a Flow, which is a live stream of data: the screen is given a feed that updates by itself whenever the stored data changes, rather than a one-time snapshot. Saving and deleting are marked suspend, meaning they can run in the background without freezing the screen.
+This matters because the interface mentions nothing about the data source. Anything that satisfies these three capabilities can be plugged in, including a fake version used for testing, which is the foundation of the testing approach in Section 4.
+Every result that comes back from a repository is wrapped in a single shared type, shown in Figure 10.
+[FIGURE 10 - Response.kt]
+As Figure 10 shows, any result is one of exactly three things: still Loading, a Success carrying the data, or a Failure carrying the reason it failed. Because this is a closed list of three, anyscreen dealing with a result is required by the compiler to handle all three cases; it is not possible to forget the loading state or the error state.
+This matters because the three states every screen must deal with, working, finished, and failed, are made explicit and unmissable. A screen cannot accidentally ignore an error, because the code would not compile if it did.
+These pieces come together in the ViewModel, the part that holds a screen's logic. Figure 11 shows the start of the Tasbeeh ViewModel.
+[FIGURE 11 - TasbeehViewModel.kt]
+As Figure 11 shows, the ViewModel declares the two repositories it needs, and Hilt supplies them automatically; the ViewModel never creates them itself and never names a specific data source. The screen's entire state is held in one property, uiState. It can be read from outside but, because of private set, it can only be changed from inside the ViewModel.
+This matters because it enforces a single, predictable flow of information: there is one state object, and one controlled path to change it. The screen displays the state and reports user actions; the ViewModel decides what those actions mean. This makes the behaviour easy to follow and, as Section 4 shows, easy to test.
+That the ViewModel holds real logic, rather than simply passing values along, is shown in Figure 12.
+[FIGURE 12 - TasbeehViewModel.kt, the increment function]
+As Figure 12 shows, increasing the dhikr count is not a simple addition. The function refuses to count while a save is already happening, refuses to count if no valid target has been set and shows a clear message instead, and, when the count reaches the target, automatically saves the completed session once. The check hasSavedCurrentSession ensures that if the user keeps tapping after reaching the target, the session is not saved repeatedly.
+This matters because this is genuine behaviour that belongs to the feature, and keeping it in the ViewModel rather than the screen keeps the screen simple and, importantly, allows this behaviour to be tested without running the app.
+Dependency injection, the supplying of each part with the parts it needs, is configured in a Hilt module. Figure 13 shows it.
+[FIGURE 13 - FirebaseModule.kt]
+As Figure 13 shows, each binding line tells Hilt that whenever some part of the application asks for arepository, it should be given the real implementation of that repository. Each is marked @Singleton, meaning one shared copy is used across the whole application.
+This matters because the application's dependence on Firebase is now stated in exactly one file. Everywhere else works only with the plain interfaces from Figure 9. When the application is tested, this one file can be swapped for a version that supplies fake repositories instead, which is what allows the user-interface tests in Section 4 to run withoutever connecting to the real Firebase service. The architecture was, deliberately, designed to be testable.
+Finally, the architecture embodies the central security principle of the whole application: the role-based interface is a convenience, not a security barrier. Showing a Member different menu items from an Admin is presentation only. The real enforcement of who may do what lives on the server, in the security rules discussed in Section 3. This separation, a helpful interface over an authoritative server, is carried directly from the Agile module, whose guiding rule was "verify, then render", on the understanding that any client can be bypassed. Sakina inherits that rule.
+It is worth being explicit about what was new. This module was the first time I had used the Kotlin language, Jetpack Compose, and Firebase. The layered structure had a clear ancestor in the earlier projects, but Compose's way of building interfaces, its live-updating data, and the language used to write Firebase's security rules all required independent research beyond the taught material.
+## 2.4 Consideration of different device formats
+Sakina is designed to run well on both phones and tablets, and the adaptation is structural, not cosmetic: the layout changes shape at defined sizes rather than simply being stretched.
+The decision is made in the application shell, the outer frame that wraps every screen. Figure 14 shows how it chooses a layout.
+[FIGURE 14 - AppShell.kt, the width decision]
+As Figure 14 shows, the shell measures the width available to it and selects one of three arrangements. Below 600 units of width it uses a compact layout, between 600 and 840 a medium layout, and above 840 an expanded one. These two thresholds are the standard boundaries Google defines for compact, medium and expanded screens.
+This matters because choosing the established industry thresholds, rather than arbitrary numbers, means the application behaves the way Android users already expect across phones and tablets. In the compact layout the navigation is a bottom bar and the drawer slides in over the content. In the medium layout the bottom bar is replaced by the side rail. In the expanded layout the rail is shown alongside a drawer that is permanently visible, since a tablet has the room for it.
+Individual screens then make their own layout decisions within the chosen shell. Several screens have genuinely different tablet layouts rather than stretched phone ones. The home screen becomes a two-column dashboard. The Tasbeeh screen places the dhikr controls and the counter side by side. The Qibla screen separates the compass from the written readout. The Prayers screen shows the day's times next to the logging controls.
+Three screens go further, adopting a master-detail layout on tablets, where a list is shown on one side and the selected item's detail on the other. This is a different way of working, not just a wider one, and it was not part of the taught material. The notes screen is the clearest example. Figure 15 shows how the tablet version manages the selected note.
+[FIGURE 15 - NotesListScreen.kt, the tablet master-detail panes]
+As Figure 15 shows, the tablet version of the notes screen remembers which note is selectedand shows the editor for that note in a second panel beside thelist, rather than navigating away to a separate screen as the phone version does. If no note is selected, a placeholder panel is shown instead.
+This matters because it shows the tablet interface was treated as a different design problem, not simply a larger phone. Adapting the note editor so that it could be embedded beside the list, while leaving the phone's separate-screen behaviour intact, was one of the more involved pieces of design work in the project.
+The shorter, form-based screens such as login, signup and settings adapt more modestly, simply limiting their content to a sensible width and centring it, because a login form gains nothing from being stretched across a tablet. Tablet designs for all screens are included in the Figma file linked in Section 2.2. This responsive approach builds directly on the Agile module, where the Leave Booking System front end changed layout at defined screen widths, swapped a desktop sidebar for a slide-in menu on smaller screens, and hid lower-priority table columns when space was tight. That project taught that responsiveness means restructuring the interface for the device, not scaling it, and Sakina applies the same lesson on Android.
+## 2.5 Data design
+Sakina uses a hybrid storage model. Data owned by users, shared community data, verification requests and administrative audit logs are stored in Cloud Firestore, a cloud database that syncs across devices. Public prayer-times data fetched from the AlAdhan service is cached on the device in a small local database called Room. Some short-lived state is kept only in memory while the app runs. Each kind of data is placed in the layer that best fits its ownership, its access pattern, and its security needs. Thefull entity catalogue, with every field justified, is provided in the accompanying data design document; this section summarises the decisions that shaped the structure. The complete data model is shown in Figure 16.
+[FIGURE 16 - the UML class diagram]
+Figure 16. UML class diagram of the Sakina data model, showing every stored entity and the relationships between them.
+The first structural decision concerns data owned by an individual user, namely their tasbeeh sessions, their prayer logs and their notes. Each of these is stored in a location that sits directly underneath that user's own record. Storing the data this way is a security decision as much as an organisational one: because the data physically sits under a particular user, the rule that protects it is a single check that the person requesting it is that user. Ownership is proven by the location of the data itself.
+Mosques, by contrast, are stored in their own shared, top-level collection. A mosque is not owned by the users who follow it; it belongs to one Imam but is read by many Members, so placing it under any single user would be wrong. A shared collection also makes mosques discoverable, so that any user can search for local mosques. Announcements are then stored underneath their parent mosque, because an announcement has no meaning separate from its mosque. Storing them this way makes ownership clear and means that deleting a mosque naturally removes its announcements with it.
+Administrative audit logs, the record of actions taken by Admins, are kept in their own separate top-level collection. They are deliberately not filed under the Admin who created them or the user they concern, because they are accountability records for the platform as awhole, and keeping them together allows the administrative dashboard to review recent activity in one place.
+A considered data design is also about what isnotstored. Sakina deliberately does not store the qibla direction, because it is calculated fresh from the user's current location each time it is needed and a stored value would become wrong the moment the user moved. The in-progress tasbeeh count is held only in memory and written to the database only when a session is completed, because saving every individual tap would multiply the cost of the feature for no benefit. Streaks and weekly totals are calculated when needed from the underlying records rather than stored. User passwords are never touched by the application at all; they are handled entirely by Firebase Authentication. This deliberate, justified approach to what to store, where, and why, is the direct continuation of the database schema design first learned in the object-oriented programming module.
+3. Implementation Decisions
+3.1 Implementation approach
+The implementation of Sakina turned the design of Section 2 into a working application in which every planned use case is functional. Rather than describe the code as a flat catalogue, this section examines each feature as a case study: what was built, how the key code works, what was difficult, and where the implementation went beyond or deliberately away from the taught material. Because the architecture of Section 2.3 is applied uniformly, the same repository pattern recurs in every case study, which also demonstrates that one well-chosen structure was applied consistently across a varied set of problems. Each feature is shown running on both a phone and a tablet, so that the device-format adaptation designed in Section 2.4 can be seen as a working result rather than only described. The web service and the security implementation are substantial enough to be treated in their own dedicated subsections.The structural components on which every feature in this section depends were designed and shown in Section 2 and are treated as given here. The bottom navigation bar, the navigation rail and the navigation drawer, the responsive AppShell that composes them at the standard Material width breakpoints, the Hilt modules that bind repository interfaces to their implementations, and the constructor-injection pattern illustrated by TasbeehViewModel, are all evidenced by code figures in Section 2.2 and 2.3. The case studies that follow build on this structural work rather than restate it. One piece of structural implementation has not yet been discussed, because it concerns how the application runs at sign-in rather than how its parts are arranged, and it is given here.
+Sakina does not route every signed-in user to the same screen. The application shell observes the authenticated user's profile and applies a routing decision in a function named resolveStartRoute. A user with no active Firebase session is sent to the Login screen. A user whose profile is marked suspended is sent to a Suspended screen and cannot enter the restof the application. A user whose role is PENDING_IMAM is sent to the Imam Application screen if no verification request has yet been submitted, and to the Pending Verification screen if one is awaiting review. A user whose profile has been deleted, detected through the deletion-tombstone pattern in Section 3.3.4, is signed out and returned to Login. Every other role, MEMBER, IMAM or ADMIN, lands on Home, where the home screen itself renders role-appropriate content. This matters because the three-sided trust model of Section 2.1 becomes a visible, lived feature rather than an internal flag: a suspended user genuinely cannot use the application, a partially-completed Imam application picks up where it left off, and a moderated user does not continue to operate with a stale session.
+3.2 Personal worship features
+3.2.1 Tasbeeh
+The tasbeeh is the digital dhikr counter. The user selects a dhikr, sets a target such as 33 or 99, and taps to count; when the target is reached the session is recorded so it can be reviewed later.
+Figure 17 shows the feature running on both device formats.
+[FIGURE 17 — screenshot pair: phone + tablet, Tasbeeh screen]
+Figure 17. The Tasbeeh screen on a phone (left) and a tablet (right). On the tablet the dhikr and target controls and the counter are placed side by side rather than stacked.
+As Figure 17 shows, the same feature presents as a single scrolling column on the phone and as a two-column layout on the tablet, which is the device-format adaptation from Section 2.4 in practice. The behaviour is identical on both; only the arrangement changes.
+The first implementation question was how a completed session is stored. Figure 18 shows the save operation.
+[FIGURE 18 — TasbeehRepositoryImpl.kt, saveSession]
+kotlin
+override suspend fun saveSession(uid: String, session: TasbeehSession): Response<TasbeehSession> {
+return try {
+val collection = firestore.collection(USERS).document(uid).collection(SESSIONS)
+val docRef = if (session.sessionId.isBlank()) collection.document() else collection.document(session.sessionId)
+val toSave = session.copy(sessionId = docRef.id)
+docRef.set(toSave).await()
+logger.info(TAG, "Saved tasbeeh session ${docRef.id} for $uid")
+Response.Success(toSave)
+} catch (e: Exception) {
+logger.error(TAG, "saveSession failed for $uid", e)
+Response.Failure(e)
+}
+}
+As Figure 18 shows, the session is written to a location built from the signed-in user's identifier, so it is always stored beneath the user who created it. If the session has no identifier, a new document reference is created and its generated identifier is copied back into the session before writing, so the stored record always knows its own identifier. The whole operation is wrapped in a try/catch: success returns the saved session inside Response.Success, and any failure is logged and returned as Response.Failure.
+This matters because it shows the consistent pattern every data operation in the application follows: the data is owned by the user through its location, the operation cannot throw an unhandled error, and the outcome is always one of the three explicit Response states.
+Retrieving the history uses a live data stream. Figure 19 shows the repository observing a user's sessions.
+[FIGURE 19 — TasbeehRepositoryImpl.kt, observeSessions]
+kotlin
+override fun observeSessions(uid: String): Flow<Response<List<TasbeehSession>>> = callbackFlow {
+trySend(Response.Loading)
+val registration = firestore.collection(USERS).document(uid)
+.collection(SESSIONS)
+.orderBy("startedAt", Query.Direction.DESCENDING)
+.addSnapshotListener { snapshot, error ->
+if (error != null) {
+trySend(Response.Failure(error))
+return@addSnapshotListener
+}
+val list = snapshot?.documents
+?.mapNotNull { doc ->
+doc.toObject(TasbeehSession::class.java)?.copy(sessionId = doc.id)
+}
+.orEmpty()
+trySend(Response.Success(list))
+}
+awaitClose { registration.remove() }
+}
+As Figure 19 shows, the function attaches a snapshot listener, which is a live subscription that Firestore calls back every time the data changes. It emits Loading immediately, then emits Success with the newest list, or Failure on error, on every change. The awaitClose block removes the listener when the stream is no longer needed.
+This matters because the history is never stale and never needs a manual refresh; if a session is saved on another device it appears automatically. Removing the listener in awaitClose is the kind of resource discipline that prevents memory leaks, applied consistently across every observing function in the application.
+The Tasbeeh feature also went slightly beyond the taught material in one respect, which is examined in Section 4: its non-trivial counting logic, including the automatic single save when a target is reached, was covered with unit tests, a form of testing the module did not require.
+3.2.2 Prayers
+The prayers feature shows the five daily prayer times for the user's location and lets the user record which prayers they have completed and how. It is the feature that most directly fulfils the requirement to interact with an external web service, because the prayer times are retrieved from the third-party AlAdhan API.
+Figure 20 shows the feature on both device formats.
+[FIGURE 20 — screenshot pair: phone + tablet, Prayers screen]
+Figure 20. The Prayers screen on a phone (left) and a tablet (right). The tablet places the day's prayer times and the logging controls side by side.
+Figure 21 shows the interface that defines how the application communicates with the AlAdhan API.
+[FIGURE 21 — AlAdhanService.kt]
+kotlin
+interface AlAdhanService {
+@GET("v1/timings/{date}")
+suspend fun getTimings(
+@retrofit2.http.Path("date") date: String,
+@Query("latitude") latitude: Double,
+@Query("longitude") longitude: Double,
+@Query("method") method: Int = 3
+): AlAdhanResponse
+companion object {
+const val BASE_URL = "https://api.aladhan.com/"
+const val METHOD_MWL = 3
+}
+}
+As Figure 21 shows, the API is described using Retrofit, a standard Android networking library. The interface declares one network call: a request to the timings endpoint, taking the date in the address and the latitude, longitude and calculation method as parameters. Retrofit turns this declaration into a working network call automatically. The base address is fixed to the secure AlAdhan address, and the method constant selects the Muslim World League calculation, a recognised standard.
+This matters because the networking is described declaratively in one short interface rather than written by hand, and it is the point at which the report's distinction holds: AlAdhan is a third-party API the applicationconsumes, separate from the Firestore web service the application itselfcreates and secures, discussed in Section 3.4.
+The key implementation decision was to cache prayer times locally so the screen does not depend on the network every time it opens. Figure 22 shows the cache-first logic.
+[FIGURE 22 — PrayerRepositoryImpl.kt, getPrayerTimes]
+kotlin
+override suspend fun getPrayerTimes(
+date: String,
+latitude: Double,
+longitude: Double
+): Response<CachedPrayerTimes> {
+val locationKey = "%.2f,%.2f".format(latitude, longitude)
+return try {
+dao.get(date, locationKey)?.let { cached ->
+return Response.Success(cached)
+}
+val apiDate = isoToAladhanDate(date)
+val response = alAdhanService.getTimings(
+date = apiDate,
+latitude = latitude,
+longitude = longitude,
+method = AlAdhanService.METHOD_MWL
+)
+val timings = response.data.timings
+val cached = CachedPrayerTimes(
+date = date,
+locationKey = locationKey,
+fajr = stripTimeZone(timings.Fajr),
+sunrise = stripTimeZone(timings.Sunrise),
+dhuhr = stripTimeZone(timings.Dhuhr),
+asr = stripTimeZone(timings.Asr),
+maghrib = stripTimeZone(timings.Maghrib),
+isha = stripTimeZone(timings.Isha),
+fetchedAt = System.currentTimeMillis(),
+source = "AlAdhan"
+)
+dao.upsert(cached)
+logger.info(TAG, "Cached prayer times for $date @ $locationKey")
+Response.Success(cached)
+} catch (e: Exception) {
+logger.error(TAG, "getPrayerTimes failed for $date @ $locationKey", e)
+Response.Failure(e)
+}
+}
+As Figure 22 shows, the function first builds a location key from the coordinates rounded to two decimal places, then checks the local Room database. If a record already exists for that date and location it is returned at once and no network call is made. Only if nothing is cached does the function call AlAdhan, convert the response into a local record, store it, and return it.
+This matters because it makes the feature fast and resilient. The first time a user views a given day and place the times are fetched from the network; afterwards they load instantly from the device and the AlAdhan service is not called again. Rounding the location to two decimal places is deliberate, so small movements around a town share one cache entry rather than each triggering a fresh download.
+The local cache is reached through a small data-access object, shown in Figure 23.
+[FIGURE 23 — PrayerTimesDao.kt]
+kotlin
+@Dao
+interface PrayerTimesDao {
+@Query("SELECT * FROM prayer_times_cache WHERE date = :date AND locationKey = :locationKey LIMIT 1")
+suspend fun get(date: String, locationKey: String): CachedPrayerTimes?
+@Insert(onConflict = OnConflictStrategy.REPLACE)
+suspend fun upsert(times: CachedPrayerTimes)
+@Query("DELETE FROM prayer_times_cache WHERE date < :cutoffDate")
+suspend fun deleteOlderThan(cutoffDate: String)
+}
+As Figure 23 shows, the data-access object declares three operations: fetch one record by date and location, insert or replace a record, and delete records older than a cutoff date. The insert replaces on conflict, so re-fetching a day overwrites cleanly rather than duplicating, and the delete-older-than operation lets the cache be trimmed so it does not grow without limit.
+This matters because it shows the local database used responsibly, kept consistent and kept from growing forever, rather than simply written to.
+Logging a prayer writes to the user's prayer log. Figure 24 shows that write.
+[FIGURE 24 — PrayerRepositoryImpl.kt, updatePrayerStatus]
+kotlin
+override suspend fun updatePrayerStatus(
+uid: String,
+date: String,
+prayer: Prayer,
+status: PrayerStatus
+): Response<Unit> {
+return try {
+val docRef = firestore.collection(USERS).document(uid)
+.collection(PRAYER_LOGS).document(date)
+val field = when (prayer) {
+Prayer.FAJR -> "fajr"
+Prayer.DHUHR -> "dhuhr"
+Prayer.ASR -> "asr"
+Prayer.MAGHRIB -> "maghrib"
+Prayer.ISHA -> "isha"
+}
+val updates = mapOf(
+field to status,
+"date" to date,
+"updatedAt" to Timestamp.now()
+)
+docRef.set(updates, SetOptions.merge()).await()
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "updatePrayerStatus failed for $uid/$date/$prayer", e)
+Response.Failure(e)
+}
+}
+As Figure 24 shows, the prayer log for a day is identified by the date itself, so it never has to be searched for. The function maps the prayer being logged to its field name and writes only that field, the date, and a timestamp, using a merge write, which updates only the named fields and leaves the rest of the document untouched.
+This matters because logging Asr does not disturb the already-recorded status of Fajr or Dhuhr. Combined with using the date as the document identifier, this is the implementation of the one-document-per-day design from Section 2.5.
+One decision in this feature warrants honest critical discussion. Prayer times depend on the device's location, obtained through Android's fused location provider. If a user denies the location permission they are shown a clear permission card rather than results, so denial is handled explicitly. The harder case, observed repeatedly while testing on the Android emulator, was when permission is granted but no live location can be obtained, for instance because the emulator's location services have not been seeded. To keep the feature usable in that state, the implementation falls back to a fixed default location, the coordinates of London, when a live location cannot be retrieved. The limitation of this fallback, recognisedwhile reviewing the screen, is that it is not visibly surfaced to the user: a DefaultLocationBanner component exists in the design system but is not currently wired into the Prayers or Qibla screens. The correct production solution, recorded as future work, is to let the user set and save their own home location and to display this banner whenever the fallback is in use.3.2.3 Qibla
+The qibla feature shows the direction of the Kaaba in Mecca as a live compass. It is the feature that went furthest beyond the taught material, because it required working directly with the device's motion sensors, which the lectures did not cover; it was implemented through independent research into Android's SensorManager.
+Figure 25 shows the feature on both formats.
+[FIGURE 25 — screenshot pair: phone + tablet, Qibla screen]
+Figure 25. The Qibla screen on a phone (left) and a tablet (right). The tablet separates the compass dial from the written bearing and distance readout.
+There are two distinct calculations. The first is the fixed bearing from the user to the Kaaba. Figure 26 shows it.
+[FIGURE 26 — QiblaViewModel.kt, computeBearingAndDistance]
+kotlin
+private fun computeBearingAndDistance(lat: Double, lng: Double): Pair<Float, Double> {
+val from = Location("user").apply {
+latitude = lat
+longitude = lng
+}
+val kaaba = Location("kaaba").apply {
+latitude = KAABA_LAT
+longitude = KAABA_LNG
+}
+val bearing = from.bearingTo(kaaba)
+val bearingNormalised = (bearing + 360f) % 360f
+val distanceMetres = from.distanceTo(kaaba)
+val distanceKm = (distanceMetres / 1000.0 * 10).roundToInt() / 10.0
+return bearingNormalised to distanceKm
+}
+companion object {
+const val KAABA_LAT = 21.4225
+const val KAABA_LNG = 39.8262
+}
+As Figure 26 shows, the function builds two geographic points, the user's position and the fixed Kaaba coordinate, and uses Android's built-in bearingTo and distanceTo calculations to find the direction and distance between them. A raw bearing can be negative, so it is normalised by adding 360 and taking the remainder, producing a standard compass bearing between 0 and 360 degrees. The distance is converted to kilometres and rounded to one decimal place.
+This matters because it correctly implements the design decision that the qibla is computed, not stored: the Kaaba's coordinate is a fixed constant, and the bearing is derived from it and the user's live position whenever needed.
+The second calculation is continuous: as the user physically turns the device, the compass must turn too. Figure 27 shows the sensor handling.
+[FIGURE 27 — QiblaViewModel.kt, onSensorChanged]
+kotlin
+fun onSensorChanged(values: FloatArray, magneticDeclinationDegrees: Float) {
+if (values.isEmpty()) return
+val rotationMatrix = FloatArray(9)
+SensorManager.getRotationMatrixFromVector(rotationMatrix, values)
+val orientation = FloatArray(3)
+SensorManager.getOrientation(rotationMatrix, orientation)
+val azimuthMagnetic = Math.toDegrees(orientation[0].toDouble()).toFloat()
+val azimuthTrue = (azimuthMagnetic + magneticDeclinationDegrees + 360f) % 360f
+uiState = uiState.copy(azimuthDegrees = azimuthTrue)
+}
+As Figure 27 shows, every time Android's rotation vector sensor reports new values, the function converts them into the device's orientation through SensorManager and extracts the azimuth, which is the direction the device is pointing. A subtle but important correction is then applied: the rotation vector reports a direction relative to magnetic north, but a true compass bearing is relative to true (geographic) north, and the two differ by an amount called magnetic declination that varies by location. The declination value is supplied by Android's GeomagneticField for the user's location, and the function adds it to the magnetic azimuth so that the displayed direction is relative to true north, matching the bearing calculated in Figure 26.This matters because without that correction the compass would be wrong by several degrees, and the qibla would point slightly off. Identifying that the raw sensor reading needed the declination correction was a direct result of the independent research this feature required, and it is the clearest example in the project of work that went beyond the taught material.
+3.2.4 Notes
+The notes feature lets a user keep personal written reflections, optionally tagged and optionally linked to a dhikr type. It is the feature that most cleanly demonstrates the four basic data operations, create, read, update and delete, known collectively as CRUD, and it is examined here in that light because the same four operations underpin the web service discussion in Section 3.4.
+Figure 28 shows the feature on both formats.
+[FIGURE 28 — screenshot pair: phone + tablet, Notes screen]
+Figure 28. The Notes feature on a phone (left) and a tablet (right). The phone navigates from the list to a separate editor; the tablet shows the list and the editor side by side as a master-detail layout.
+The four operations are each implemented as a method on the note repository. Creating a note is shown in Figure 29.
+[FIGURE 29 — NoteRepositoryImpl.kt, createNote]
+kotlin
+override suspend fun createNote(
+uid: String,
+title: String,
+body: String,
+tags: List<String>,
+linkedDhikrType: DhikrType?
+): Response<Note> {
+return try {
+val collection = firestore.collection(USERS).document(uid).collection(NOTES)
+val docRef = collection.document()
+val now = Timestamp.now()
+val note = Note(
+noteId = docRef.id,
+title = title,
+body = body,
+tags = tags,
+linkedDhikrType = linkedDhikrType,
+createdAt = now,
+updatedAt = now
+)
+docRef.set(note).await()
+logger.info(TAG, "Created note ${docRef.id} for $uid")
+Response.Success(note)
+} catch (e: Exception) {
+logger.error(TAG, "createNote failed for $uid", e)
+Response.Failure(e)
+}
+}
+As Figure 29 shows, creating a note generates a new document under the user's own notes collection, builds a Note with matching created and updated timestamps, writes it, and returns it. Reading is provided in two forms: a single note fetched by identifier, and thewhole list observed as a live stream in the same way as the tasbeeh history. Updating a note, shown in Figure 30, is more considered.
+[FIGURE 30 — NoteRepositoryImpl.kt, updateNote]
+kotlin
+override suspend fun updateNote(
+uid: String,
+noteId: String,
+title: String?,
+body: String?,
+tags: List<String>?,
+linkedDhikrType: DhikrType?
+): Response<Unit> {
+return try {
+val updates = mutableMapOf<String, Any?>()
+title?.let { updates["title"] = it }
+body?.let { updates["body"] = it }
+tags?.let { updates["tags"] = it }
+linkedDhikrType?.let { updates["linkedDhikrType"] = it }
+updates["updatedAt"] = Timestamp.now()
+firestore.collection(USERS).document(uid)
+.collection(NOTES).document(noteId)
+.update(updates).await()
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "updateNote failed for $uid/$noteId", e)
+Response.Failure(e)
+}
+}
+As Figure 30 shows, the update builds a map containing only the fields actually supplied; a field left unspecified is simply not added to the map and therefore not changed. The updated timestamp is always set. Deleting a note removes its document and returns success or failure in the same Response form as every other operation.
+This matters because it shows complete CRUD against the web service, with reads available as both a one-off fetch and a live stream, and updates that touch only what changed. This was the first time I had implemented CRUD operations against a document database such as Firestore; the underlying concept, however, was established in the object-oriented programming module, where the Leave Booking System back end implemented create, read, update and delete operations against a relational SQL database for leave requests and staff records. The data store is different, a cloud document database rather than a relational one, but the four-operation shape is the same, and recognising it as the same shape made the notes feature straightforward to implement.
+3.3 Community and verification features
+3.3.1 Finding and following a mosque
+The community feature lets a Member discover local mosques and follow one to receive its announcements.
+Figure 31 shows the feature on both formats.
+[FIGURE 31 — screenshot pair: phone + tablet, Find a mosque screen]
+Figure 31. The Find a mosque feature on a phone (left) and a tablet (right). The tablet shows the mosque list and the selected mosque's detail side by side.
+Following a mosque is the one operation in the application that updates two separate pieces of data: the user's profile gains a reference to the mosque, and the mosque's follower count increases by one. The implementation performs these as two sequential writes, the profile update followed by the follower-count adjustment.
+This is a point of honest critical discussion. Because the two writes are separate, a rare failure of the second write after the first has succeeded would leave the user marked as following a mosque whose counter had not been increased, a small inconsistency in the displayed follower number. This limitation was recognised while reviewing the follow logic against the possibility of partial failure. It was judged an acceptable trade-off for a prototype, because the consequence is only a slightly inaccurate count and never a loss of user data, and because the correct solution carries real cost: a fully atomic update of two documents requires either a Firestore transaction or a server-side Cloud Function, the latter being infrastructure beyond the scope of this client-only project. The follower count is, however, adjusted using an atomic increment operation rather than a read-then-write, sotwo users following at the same time cannot overwrite each other's change. The remaining weakness is solely the linkage between the two writes, and the production solution is recorded as future work.
+3.3.2 The Imam verification workflow
+The verification workflow is the central case study of the application, because it connects all three roles into one process and is the clearest implementation of the request-and-approval pattern carried from prior learning. A user applies to become an Imam, an Admin reviews the application, and an approval changes the applicant's role.
+Figure 32 shows the applicant's side of the workflow on both formats.
+[FIGURE 32 — screenshot pair: phone + tablet, Imam application / pending verification screen]
+Figure 32. The Imam verification screens, which a prospective Imam uses to submit an application and then to see its pending status.
+The workflow begins when an applicant submits a verification request. Figure 33 shows the submission.
+[FIGURE 33 — VerificationRepositoryImpl.kt, submitRequest]
+kotlin
+override suspend fun submitRequest(
+userId: String,
+mosqueName: String,
+mosqueAddress: String,
+contactPhone: String,
+notes: String?
+): Response<ImamVerificationRequest> {
+return try {
+val docRef = firestore.collection(REQUESTS).document()
+val request = ImamVerificationRequest(
+requestId = docRef.id,
+userId = userId,
+requestedAt = Timestamp.now(),
+status = VerificationStatus.PENDING,
+mosqueName = mosqueName,
+mosqueAddress = mosqueAddress,
+contactPhone = contactPhone,
+notes = notes
+)
+docRef.set(request).await()
+logger.info(TAG, "Submitted verification request ${docRef.id} for $userId")
+Response.Success(request)
+} catch (e: Exception) {
+logger.error(TAG, "submitRequest failed for $userId", e)
+Response.Failure(e)
+}
+}
+As Figure 33 shows, a request is created with the applicant's identifier, the details of the mosque they claim to lead, a contact phone number for verification, and a status fixed to PENDING. The phone number and mosque details exist so an Admin has the information needed to verify the applicant out of band before approving.
+This matters because it makes role elevation a recorded, reviewable event rather than something a user can do to themselves. The applicant cannot set their own status to anything other than PENDING; only an Admin can change it, and the security rules in Section 3.5 enforce that.
+The decisive step is approval. When an Admin approves a request, two things must change together: the applicant's role must become IMAM, and the request's status must become APPROVED. Figure 34 shows how the implementation guarantees they change together.
+[FIGURE 34 — VerificationRepositoryImpl.kt, approveRequest]
+kotlin
+override suspend fun approveRequest(
+requestId: String,
+reviewerUid: String
+): Response<Unit> {
+return try {
+val requestRef = firestore.collection(REQUESTS).document(requestId)
+val snapshot = requestRef.get().await()
+val request = snapshot.toObject(ImamVerificationRequest::class.java)
+?: return Response.Failure(NoSuchElementException("Request not found: $requestId"))
+val batch = firestore.batch()
+val userRef = firestore.collection(USERS).document(request.userId)
+batch.update(userRef, "role", UserRole.IMAM)
+batch.update(
+requestRef,
+mapOf(
+"status" to VerificationStatus.APPROVED.name,
+"reviewedBy" to reviewerUid,
+"reviewedAt" to Timestamp.now()
+)
+)
+batch.commit().await()
+logger.info(TAG, "Approved request $requestId by admin $reviewerUid")
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "approveRequest failed for $requestId", e)
+Response.Failure(e)
+}
+}
+As Figure 34 shows, the approval first reads the request to find which user it concerns, then creates a Firestorebatch. A batch is a group of writes that the database applies all together or not at all. The batch contains two writes, one promoting the user to IMAM and one marking the request approved with the reviewing Admin recorded, and commit applies them as a single unit.
+This matters because it makes approval safe. It is not possible for the user to be promoted without the request being marked, or for the request to be marked without the user being promoted; the batch rules out the half-finished state. This is a deliberate improvement over the two-step follow operation discussed in Section 3.3.1, and the contrast is itself instructive: where two related writes genuinely must not diverge, as in approval, a batch was used; where a brief divergence is harmless, as in the follower count, the simpler two-step approach was accepted. Rejection, in the same file, works identically, using a batch to return the applicant's role to MEMBER and record the rejection reason.
+This workflow is the direct descendant of prior learning. In the object-oriented programming module, the Leave Booking System back end implemented a leave request that moved through Pending, Approved and Rejected states under a manager's or admin's decision. Sakina's verification request moves through PENDING, APPROVED and REJECTED in exactly the same way. Having designed and built that approval workflow once before meant the shape of this one was already understood; the new work was expressing it safely against Firestore using a batch.
+3.3.3 Mosque management and announcements
+Once approved, an Imam manages a mosque and posts announcements to its followers.
+Figure 35 shows mosque management on both formats.
+[FIGURE 35 — screenshot pair: phone + tablet, Manage mosque screen]
+Figure 35. The Manage Mosque screen on a phone (left) and a tablet (right). The tablet shows the mosque profile form and the announcement list side by side.
+A deliberate design decision sits behind this screen. An Imam does not create an arbitrary mosque; the mosque is registered from the details in their already-approved verification request. Figure 36 shows the logic that registers the mosque when an approved Imam first opens the management screen and no mosque yet exists for them.
+[FIGURE 36 — ManageMosqueViewModel.kt, registerApprovedMosqueIfNeeded]
+kotlin
+private fun registerApprovedMosqueIfNeeded(uid: String) {
+viewModelScope.launch {
+when (val requestResponse = verificationRepository.getMyRequest(uid)) {
+is Response.Success -> {
+val request = requestResponse.data
+if (request?.status != VerificationStatus.APPROVED) return@launch
+uiState = uiState.copy(isSaving = true, errorMessage = null)
+val createResponse = try {
+withTimeout(15000) {
+mosqueRepository.createMosque(
+imamId = uid,
+name = request.mosqueName,
+address = request.mosqueAddress,
+location = null,
+jummahTime = "",
+description = request.notes
+)
+}
+} catch (e: Exception) {
+Response.Failure(e)
+}
+uiState = when (createResponse) {
+is Response.Success -> uiState.copy(
+isSaving = false,
+statusMessage = "Assigned mosque registered"
+)
+is Response.Failure -> uiState.copy(
+isSaving = false,
+errorMessage = friendlyError(createResponse.e)
+)
+Response.Loading -> uiState
+}
+}
+is Response.Failure -> {
+uiState = uiState.copy(errorMessage = "Could not check your approved mosque")
+}
+Response.Loading -> Unit
+}
+}
+}
+As Figure 36 shows, the screen checks the Imam's verification request, confirms it is approved, and only then registers the mosque using the name, address and notes from that request. The call is wrapped in withTimeout, which abandons the operation if it has not completed within fifteen seconds.
+This matters because in the implemented client flow an Imam does not invent a mosque; the mosque is registered from the details of their already-approved verification request. The Firestore rules, examined in Section 3.5, contribute the broader guarantee that only verified Imams hold the IMAM role at all, which is what makes any mosque-create attempt possible only by a user who was previously approved by an Admin. A stronger production design would move mosque creation into a server-side Cloud Function so that one-mosque-per-approved-request is enforced server-side rather than relying on the client flow; this is recorded as future work. The fifteen-second timeout around the create call was added after observing, during testing on an emulator with a poor network connection, that a write could otherwise hang indefinitely with the screen showing a spinner; the timeout converts that into an honest, recoverable error.
+Posting announcements applies the same care. The announcement editor handles creating a new announcement and updating an existing one through the same save action, and both the save and the delete are wrapped in the same fifteen-second timeout for the same reason. Announcements are written into the announcement collection beneath their parent mosque, which is the subcollection design from Section 2.5.
+3.3.4 Administrative moderation
+The Admin role moderates the platform: managing users, and removing mosques.
+Figure 37 shows the administrative screens on both formats.
+[FIGURE 37 — screenshot pair: phone + tablet, Admin users / admin home screen]
+Figure 37. The administration screens on a phone (left) and a tablet (right), used for user management and the verification queue.
+Administrative user management provides three actions: changing a user's role, suspending or reactivating an account, and deleting a user's profile. Each is a direct, guarded write to the user's record. Deleting a profile is the most considered of the three, and Figure 38 shows it.
+[FIGURE 38 — UserRepositoryImpl.kt, deleteUserProfile]
+kotlin
+override suspend fun deleteUserProfile(uid: String): Response<Unit> {
+return try {
+val userRef = firestore.collection(USERS_COLLECTION).document(uid)
+userRef
+.update(
+mapOf(
+"suspended" to true,
+"role" to UserRole.UNKNOWN,
+"followedMosqueId" to null,
+"notificationsEnabled" to false
+)
+)
+.await()
+logger.info(TAG, "Marked profile for deletion uid=$uid")
+try {
+delay(1500)
+userRef.delete().await()
+logger.info(TAG, "Deleted profile document for uid=$uid")
+} catch (hardDeleteError: Exception) {
+logger.error(TAG, "Hard delete failed after deletion marker for uid=$uid", hardDeleteError)
+}
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "deleteUserProfile failed for uid=$uid", e)
+Response.Failure(e)
+}
+}
+As Figure 38 shows, deletion happens in two stages. The profile is first marked: suspended, role set to UNKNOWN, mosque reference cleared. Only then is the document itself deleted. The marking stage exists because the running application watches for exactly this combination, a suspended account with an UNKNOWN role, and treats it as a signal to sign that user out, an interaction discussed as the deletion-tombstone design.
+This matters, and it is also a point of honest critical discussion. Deletion removes the user's main profile document and immediately blocks their continued use of the application, but it has two genuine limitations. The first is that the user's underlying Firebase Authentication identity is not deleted, because removing another user's authentication account is a privileged server-side operation an Android client cannot safely perform. The second is that Firestore subcollections are not deleted recursively from a client; the user's notes, tasbeeh sessions and prayer logs therefore remain in the database after their profile is removed, since recursive deletion is also a server-side operation. The two-stage marking is the implemented mitigation that keeps the deleted user out of the application, but the complete production solution is a server-side Cloud Function that deletes both the authentication identity and the user's full data tree, including all subcollections, in one trusted operation.Removing a mosque is the most far-reaching administrative action, because a mosque has announcements beneath it, followers pointing at it, and an owning Imam. Figure 39 shows how all of those are handled in one operation.
+[FIGURE 39 — MosqueRepositoryImpl.kt, deleteMosqueAsAdmin]
+kotlin
+override suspend fun deleteMosqueAsAdmin(mosque: Mosque): Response<Unit> {
+return try {
+val mosqueRef = firestore.collection(MOSQUES).document(mosque.mosqueId)
+val announcements = mosqueRef.collection(ANNOUNCEMENTS).get().await()
+val followers = firestore.collection(USERS)
+.whereEqualTo("followedMosqueId", mosque.mosqueId)
+.get()
+.await()
+val batch = firestore.batch()
+announcements.documents.forEach { doc ->
+batch.delete(doc.reference)
+}
+followers.documents.forEach { doc ->
+batch.update(doc.reference, "followedMosqueId", null)
+}
+if (mosque.imamId.isNotBlank()) {
+batch.update(
+firestore.collection(USERS).document(mosque.imamId),
+"role",
+UserRole.MEMBER
+)
+}
+batch.delete(mosqueRef)
+batch.commit().await()
+logger.info(TAG, "Admin deleted mosque ${mosque.mosqueId} and demoted imam ${mosque.imamId}")
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "deleteMosqueAsAdmin failed for ${mosque.mosqueId}", e)
+Response.Failure(e)
+}
+}
+As Figure 39 shows, removing a mosque first gathers its announcements and everyone following it, then assembles one batch that deletes every announcement, clears the mosque reference from every follower, demotes the owning Imam back to MEMBER, and finally deletes the mosque itself. The batch applies all of it as a single unit.
+This matters because it leaves no orphaned data at the scale Sakina actually runs at. Without this, deleting a mosque would strand its announcements, leave followers pointing at a mosque that no longer exists, and leave a former Imam with a role and no mosque. Using a batch means the cleanup either completes in full or does not happen at all. The honest limitation is one of scale: a Firestore batch is capped at five hundred operations per commit, so a mosque with hundreds of followers and announcements would exceed that limit in a single batch. The production-grade solution, recorded as future work, is a server-side recursive deletion that processes the work in chunks, which is a known pattern for this exact problem. Every administrative action discussed here, role changes, suspensions, deletions and mosque removal, is also recorded in an audit log, which is examined as a security feature in Section 3.5.
+3.4 The web service: data storage and retrieval
+The brief required the application to create and secure a web service for data storage and retrieval. For Sakina, that web service is Cloud Firestore configured as the application's backend, together with the server-side security rules, examined in Section 3.5, that govern access to it.Firestore is part of Google's cloud platform; the Firebase project configures it as the application's backend, the application defines its structure of collections through the data it writes, and is the sole authority over what may be written to it through the security rules examined in Section 3.5.The AlAdhan API discussed in Section 3.2.2 is, by contrast, a third-party public service the application merely consumes. This subsection examines the storage and retrieval implementation itself; the following subsection examines how it is secured.
+Every interaction with the web service is funnelled through the repository layer, and every repository method follows one consistent shape. The work of storing and retrieving is the four basic data operations, create, read, update and delete, and the case studies in Sections 3.2 and 3.3 have already shown each of them: notes demonstrated all four explicitly, tasbeeh and prayer logs demonstrated create and read, the verification workflow demonstrated guarded updates, and administrative moderation demonstrated delete. This subsection draws out the two qualities that make that storage and retrieval professional rather than merely functional: a single uniform result type, and reads delivered as live streams.
+The uniform result type is the Response sealed class introduced in Section 2.3. Every asynchronous data operation that reads or writes application data returns its outcomewrapped as Response.Loading, Response.Success or Response.Failure. A small number of methods sit deliberately outside this pattern: signing the user out returns no value, and the authentication-state stream emits Firebase's own user object so that the rest of the application can observe it directly. These are conscious exceptions rather than oversights.Figure 40 shows the shape this gives every write operation.
+[FIGURE 40 — the common repository write pattern, shown by saveSession in TasbeehRepositoryImpl.kt]
+kotlin
+override suspend fun saveSession(uid: String, session: TasbeehSession): Response<TasbeehSession> {
+return try {
+// ... perform the Firestore write ...
+docRef.set(toSave).await()
+logger.info(TAG, "Saved tasbeeh session ${docRef.id} for $uid")
+Response.Success(toSave)
+} catch (e: Exception) {
+logger.error(TAG, "saveSession failed for $uid", e)
+Response.Failure(e)
+}
+}
+As Figure 40 shows, the operation is wrapped in a try/catch so that no network or database error can ever escape as an unhandled exception. A success is returned as Response.Success; any failure is logged and returned as Response.Failure. This identical structure is used by every create, update and delete operation across every repository in the application.
+This matters because it makes the data layer predictable and professional. A screen calling any operation, anywhere in the application, knows it will receive one of exactly three outcomes and is required by the compiler to handle all of them. Errors are never silently swallowed and never crash the application; they become a Failure the user interface can turn into a readable message. Storing and retrieving data is therefore uniform and safe regardless of which feature is doing it.
+The second quality is that data which can change is retrieved as a live stream rather than a one-off fetch. The observeSessions and observeNotes functions shown earlier attach aFirestore snapshot listener and emit a fresh Response.Success every time the underlying data changes. The same approach is used for mosques, announcements and the administrative queues.
+This matters because the application's screens reflect the true state of the web service at all times without any manual refresh. If a record is added or changed, whether by the same user on another device or by an Admin acting on the data, every screen observing it updates by itself. For a multi-user system, where an Admin's decision must reach a user's screen and an Imam's announcement must reach a follower's feed, this live behaviour is what makes the web service feel immediate rather than stale.
+Implementing CRUD against a cloud document database was new in this project, but the concept was not. In the object-oriented programming module the Leave Booking System back end implemented create, read, update and delete against a relational SQL database, reached through a repository layer that separated data access from the rest of the system. Sakina keeps that separation exactly, a repository layer standing between the application and its data store, and changes only what sits behind it: a cloud document database with live listeners in place of a relational database with one-off queries. The professional habit of routing all data access through a single, consistent, error-safe layer was carried directly from that earlier work.For reference, the complete set of Firestore paths the application uses is given in Table 1. The structural reasoning behind these paths is discussed in Section 2.5 and in the data design document; what matters for implementation is that each repository in the application talks to exactly one of these locations, so the path touched by any given operation is always clear.
+Table 1. Firestore collections used by the application.
+Data
+Path
+Users
+/users/{uid}
+Tasbeeh sessions
+/users/{uid}/tasbeehSessions/{sessionId}
+Prayer logs
+/users/{uid}/prayerLogs/{date}
+Notes
+/users/{uid}/notes/{noteId}
+Mosques
+/mosques/{mosqueId}
+Announcements
+/mosques/{mosqueId}/announcements/{announcementId}
+Imam verification requests
+/imamVerificationRequests/{requestId}
+Administrative audit logs
+/adminAuditLogs/{logId}
+3.5 Security
+Security was treated as a primary concern throughout Sakina, not a feature added at the end. This subsection identifies each security measure that was implemented, explains why it was chosen, and assesses how effective it is. The measures fall into four areas: authentication and account integrity, the server-side authorisation that secures the web service, input validation, and the hardening of the released application.
+3.5.1 Authentication and account integrity
+User identity is handled by Firebase Authentication, which means the application never stores or even handles a user's password; credential storage, hashing and verification are delegated to a dedicated, audited identity service. This was a deliberate security decision: a self-built credential store is a well-known source of serious vulnerabilities, and delegating it removes that entire category of risk.
+Two account-integrity measures build on this. The first is email verification. Figure 41 shows that a verification email is sent as part of sign-up.
+[FIGURE 41 — AuthRepositoryImpl.kt, signUp]
+kotlin
+override suspend fun signUp(email: String, password: String): Response<FirebaseUser> {
+return try {
+val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
+val user = result.user
+?: return Response.Failure(IllegalStateException("Sign-up succeeded but user was null"))
+user.sendEmailVerification().await()
+logger.info(TAG, "Sign-up successful for uid=${user.uid}")
+Response.Success(user)
+} catch (e: Exception) {
+logger.error(TAG, "Sign-up failed for $email", e)
+Response.Failure(e)
+}
+}
+As Figure 41 shows, immediately after an account is created a verification email is sent, and the application routes an unverified user to a screen that asks them to confirm their address before continuing. This matters because it establishes that the person controls the email address they signed up with, which raises the baseline trustworthiness of every account on the platform.
+The second measure protects an existing account's password. Figure 42 shows the change-password operation.
+[FIGURE 42 — AuthRepositoryImpl.kt, changePassword]
+kotlin
+override suspend fun changePassword(currentPassword: String, newPassword: String): Response<Unit> {
+return try {
+val user = firebaseAuth.currentUser
+?: return Response.Failure(IllegalStateException("No user signed in"))
+val email = user.email
+?: return Response.Failure(IllegalStateException("Signed-in user has no email"))
+val credential = EmailAuthProvider.getCredential(email, currentPassword)
+user.reauthenticate(credential).await()
+user.updatePassword(newPassword).await()
+logger.info(TAG, "Password changed for uid=${user.uid}")
+Response.Success(Unit)
+} catch (e: Exception) {
+logger.error(TAG, "changePassword failed", e)
+Response.Failure(e)
+}
+}
+As Figure 42 shows, changing a password requires the current password to be supplied and re-checked, through a step called re-authentication, before the new password is accepted. This matters because it closes a real attack: without it, anyone who reached an unattended unlocked phone could silently change the password and seize the account. Requiring the current password means a brief lapse in physical security does not become a permanent account takeover. A separate password-reset operation, for users who have forgotten their password, delegates entirely to Firebase's emailed reset flow, so a reset can only be completed by someone with access to the registered email account.
+3.5.2 Server-side authorisation: securing the web service
+The most important security measure in the application is the set of Firestore security rules. Section 2.3 established the governing principle, that the role-based user interface is a convenience and not a security boundary, because any client can be bypassed. The security rules are where the real boundary is enforced. They are authorisation logic that executes on Google's servers for every single read and write, and they cannot be circumvented by tampering with the application.
+The rules are built on a small set of helper functions, shown in Figure 43.
+[FIGURE 43 — Firestore security rules, helper functions]
+js
+function isSignedIn() {
+return request.auth != null;
+}
+function isAdmin() {
+return isSignedIn() &&
+get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN';
+}
+function isImam() {
+return isSignedIn() &&
+get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'IMAM';
+}
+function isMosqueOwner(mosqueId) {
+return isSignedIn() &&
+get(/databases/$(database)/documents/mosques/$(mosqueId)).data.imamId == request.auth.uid;
+}
+function unchangedRole() {
+return request.resource.data.role == resource.data.role;
+}
+As Figure 43 shows, the helper functions answer the questions the rules need to ask: is the requester signed in, are they an Admin, are they an Imam, do they own a particular mosque, and is a write leaving the role field unchanged. The role checks read the requester's own user record on the server, so a user's role is established from trusted server-side data, not from anything the client claims.
+This matters because it makes authorisation server-authoritative. The application could be modified to show an ordinary Member the Admin screens, but it would change nothing, because isAdmin checks the role stored on the server, and that role cannot be altered by the client.
+The single most important rule is the one protecting the user record, shown in Figure 44.
+[FIGURE 44 — Firestore security rules, the users collection]
+js
+match /users/{uid} {
+allow read: if isSignedIn();
+allow create: if isSignedIn()
+&& request.auth.uid == uid
+&& request.resource.data.uid == uid
+&& (request.resource.data.role == 'MEMBER'
+|| request.resource.data.role == 'PENDING_IMAM');
+allow update: if isSignedIn() && (
+(request.auth.uid == uid && unchangedRole() && unchangedSuspended())
+|| isAdmin()
+);
+allow delete: if isAdmin();
+}
+As Figure 44 shows, a user may create only their own record, and only with a starting role of MEMBER or PENDING_IMAM, never IMAM or ADMIN. When a user updates their own record, the rule requires that the role and the suspended flag are unchanged; only an Admin may change those fields. Deletion is restricted to Admins.
+This matters because it makes privilege escalation impossible. A user cannot sign up directly as an Admin, because creation is restricted to the two unprivileged roles. A user cannot promote themselves afterwards, because their own updates must leave the role unchanged. A user cannot lift their own suspension, for the same reason. The only path to becoming an Imam is the verification workflow of Section 3.3.2, and the only actor who can change a role is an Admin. The rules enforce, on the server, exactly the trust model the application was designed around.
+The remaining rules apply the same thinking. User-owned subcollections, the tasbeeh sessions, prayer logs and notes, are readable and writable only by the user named in their path. A mosque may be created only by an Imam setting themselves as its owner, and edited freely only by that owner, with one narrow exception: any signed-in user may change a mosque's follower count and nothing else, which is what permits the follow feature to work without granting wider write access. Announcements may be created and edited only by the owner of their parent mosque. The audit log may be created only by an Admin and, critically, can never be updated or deleted by anyone, which is what makes it a trustworthy record. A final catch-all rule denies all access to any path not explicitly listed, so the default for anything not considered is no access rather than open access.
+This matters because the web service is secured by default and by design. Access is denied unless a rule explicitly grants it, every grant is the minimum necessary, and the rules taken together enforce the role model independently of the application.
+This server-side enforcement is the most direct application of prior learning in the whole project. The object-oriented programming module's Leave Booking System back end checked authorisation on the server for every protected route, deliberately re-verifying permissions even though the front end already restricted what a user could see, on the principle that a front end can be bypassed. The Firestore rules are that same principle in a different form: a different technology, but the identical decision that the trustworthy enforcement point is the server.
+It is also honest to state the limitation of the rules as delivered. They were validated by manual testing, signing in as each role and confirming that permitted actions succeeded andforbidden ones failed, rather than by an automated security-rules test suite. Manual validation confirms the rules behave correctly but does not protect against a future change quietly breaking them. The production improvement, recorded as future work, is an automated rules test suite run whenever the rules change.
+3.5.3 Input validation
+User-entered text is validated before use, through a single dedicated validation component. Figure 45 shows part of it.
+[FIGURE 45 — InputValidators.kt]
+kotlin
+object InputValidators {
+private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+fun validateEmail(value: String): String? {
+val email = value.trim()
+return when {
+email.isBlank() -> "Email is required"
+!emailRegex.matches(email) -> "Enter a valid email address"
+else -> null
+}
+}
+fun validateSignupPassword(value: String): String? {
+return when {
+value.isBlank() -> "Password is required"
+value.length < 8 -> "Use at least 8 characters"
+value.none { it.isLetter() } -> "Use at least one letter"
+value.none { it.isDigit() } -> "Use at least one number"
+else -> null
+}
+}
+fun sanitiseUkPhoneInput(value: String): String {
+val trimmed = value.trim()
+val keepPlus = trimmed.startsWith("+")
+val digits = trimmed.filter { it.isDigit() }
+return if (keepPlus) "+$digits" else digits
+}
+}
+As Figure 45 shows, email addresses are checked against a defined pattern, new passwords must be at least eight characters and contain both a letter and a digit, and phone numbers entered for a verification request are stripped of stray characters before being validated as a UK number. Centralising this in one component means every screen validates input the same way.
+This matters for two reasons. It improves quality, by catching mistakes early and giving the user a clear, specific message. It also contributes to security: enforcing a minimum password strength resists trivial guessing, and stripping phone input to digits before it is stored removes unexpected characters from data that will later be displayed. The validation component is also a unit-testing target, examined in Section 4, where tests confirm it rejects malformed and injection-style input.
+3.5.4 Hardening the released application
+Three measures harden the application as shipped rather than its logic.
+The first enforces secure communication. A network security configuration, shown in Figure 46, governs all network traffic.
+[FIGURE 46 — network_security_config.xml]
+xml
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+<base-config cleartextTrafficPermitted="false">
+<trust-anchors>
+<certificates src="system" />
+</trust-anchors>
+</base-config>
+</network-security-config>
+As Figure 46 shows, the configuration sets cleartextTrafficPermitted to false, which forbids the application from making any unencrypted network connection, and trusts only the device's system certificates. Both services the application contacts, Firestore and AlAdhan, are reached over encrypted https connections. This matters because it guarantees, at the level of the operating system, that the application cannot be made to send or receive data in plain text, which protects user data in transit from interception.The application also restricts what can be extracted from a user's device. The manifest disables automatic Android backup with android:allowBackup="false", and supplies explicit rules through android:fullBackupContent="@xml/backup_rules" and android:dataExtractionRules="@xml/data_extraction_rules". This matters because automatic backup, if left enabled, would silently copy the application's local data to a user's cloud backup, where it would be subject to a different and weaker set of access controls than the secured web service it originally came from. Disabling it keeps user data inside the boundary the application itself enforces.
+A further measure protects the authentication flow against information leakage. Where a sign-in attempt fails, the message shown to the user is deliberately neutral, "Email or password is incorrect", rather than separately revealing whether the email address is unknown or the password is wrong. Where a password reset is requested for an address that does not exist, the application responds with "If an account exists for this email, a reset link has been sent" rather than confirming the address is not registered. This matters because the alternative would allow an attacker to enumerate which email addresses have accounts on the platform, simply by trying them one by one and reading the application's error messages. Returning the same response for both the registered and unregistered case removes that side channel.
+The second measure shrinks and obfuscates the released code. The release build is configured with isMinifyEnabled and isShrinkResources both set to true, so the shipped application has unused code and resources removed and its remaining code obfuscated, with rules retaining the data classes that Firestore needs to read by name. This matters because it reduces the size of the application and makes the shipped code substantially harder to read and reverse-engineer.
+The third measure controls logging. Figure 47 shows the application's logger.
+[FIGURE 47 — AppLogger.kt]
+kotlin
+class DefaultLogger(private val isProduction: Boolean) : AppLogger {
+override fun debug(tag: String, message: String) {
+if (!isProduction) Log.d(tag, message)
+}
+override fun info(tag: String, message: String) {
+if (!isProduction) Log.i(tag, message)
+}
+override fun error(tag: String, message: String, throwable: Throwable?) {
+Log.e(tag, message, throwable)
+}
+}
+val appLogger: AppLogger = DefaultLogger(isProduction = !BuildConfig.DEBUG)
+As Figure 47 shows, the logger suppresses routine debug and information messages in a production build, while still recording genuine errors. The isProduction flag is derived automatically from whether the build is a debug build. This matters because diagnostic logging is valuable during development but, left active in a released application, can leak information about internal behaviour; routing every log through one logger that goes quiet in production keeps that diagnostic detail out of the shipped application.
+3.6 Industry best practice
+Several practices applied across the implementation amount, in aggregate, to following industry best practice, and the most significant are drawn together here.
+The foremost is the consistent layered architecture: a strict separation between the user interface, the ViewModel logic and the data layer, with dependencies flowing through interfaces and supplied by dependency injection. This separation is not partial; it holds for every feature in the application, and it is what makes the code testable, as Section 4 shows.
+The second is the disciplined handling of asynchronous work and outcomes. Every operation that touches the network or database is a coroutine that cannot block the user interface, every outcome is the explicit three-state Response type, and every error is caught andlogged rather than left to crash the application. The result is an application that handles loading and failure states deliberately on every screen.
+The third is consistency. A single component library provides the buttons, fields, cards and state displays used throughout, so the application is visually and behaviourally consistent and is changed in one place. Dependency versions are managed centrally in a version catalogue, so the libraries the project depends on are declared once and kept consistent.
+The fourth is accessibility, treated as a standing requirement rather than a late addition. The User entity carries a highContrastEnabled preference that is persisted server-side, so the choice follows the user across devices, and a SakinaAccessibilityProvider applies the corresponding theme through the Compose composition tree so every screen receives a contrast-aware palette without each having to handle the choice itself. Interactive elements carry meaningful content descriptions, including the navigation tabs shown in Section 2.2 and the counter on the tasbeeh screen, so a screen-reader user is told what each control is and the same descriptions serve as the stable identifiers the automated user-interface tests in Section 4 use to locate components. This approach is the direct application of work from the Agile Software Development module, where the Leave Booking System front end was built against the Web Content Accessibility Guidelines (WCAG 2.1) from the wireframing stage onward: that project included a colour-safe mode, skip-to-content links, globally consistent focus styling for keyboard users, status messages announced to assistive technology, and the rule that meaning must never be carried by colour alone. The Android expression here is different, the Compose composition tree rather than React context and CSS, but the same WCAG-informed habit, of building accessibility into the foundation rather than applying it later, was carried directly from that earlier project.Finally, the security measures of Section 3.5, server-authoritative authorisation, enforced encrypted communication, input validation, release hardening and controlled logging, are themselves the application of security best practice, and they were treated as integral to the implementation rather than as an afterthought.
+Much of this was carried directly from prior learning. The layered architecture, the repository pattern and the discipline of server-side authorisation came from the object-oriented programming module; the staged design process, the accessibility focus and the structured approach to responsive layout came from the Agile Software Development module. This module added the specific Android expression of those practices, the Kotlin language, the Jetpack Compose toolkit, the Firebase platform and its security rules, all of which were new and required independent research beyond the taught material, most visibly in the sensor-based qibla compass of Section 3.2.3 and the unit-testing work of Section 4.4. Testing Decisions
+4.1 Testing approach
+Testing was approached on two levels. The first, and the one the module's taught material focuses on, is instrumented user-interface testing: tests that run on a real or emulated Android device, drive the Compose user interface, and assert on what the user sees. These tests verify that screens are correctly assembled, that input fields behave, that role-aware navigation shows the correct destinations for each role, and that critical user journeys complete. The second level is unit testing of the application's logic, ViewModels and validators in isolation, written against the Java virtual machine without rendering any user interface. Unit testing was not required by the brief; it was added because the architecture was deliberately designed to support it, as Section 2.3 discussed, and because covering business logic at the unit level allows a much larger number of behaviours to be verified quickly and deterministically.
+Sakina therefore has, at the time of writing, 75 unit tests and 32 instrumented user-interface tests. All 75 unit tests pass, and the 32 instrumented tests pass on both a phone-form-factor emulator and a tablet-form-factor emulator, giving 64 user-interface test executions across the two device formats. The detailed evidence for these counts is given in Section 4.6.
+Tests are not real interactions with real services. Every test exercises ViewModels constructed in test code with mocked or faked repositories, so no test contacts Firebase, Firestore or the AlAdhan API; this is essential for tests to be deterministic and free of cloud-state flakiness. The application's architecture was the precondition for being able to do this: because every ViewModel depends on a repositoryinterfacerather than a concrete implementation, a test can hand a ViewModel a mocked repository that returns exactly the values the test needs.
+This module was the first in which I had written tests against the Android Compose user interface, but testing user interfaces itself was not new: in the Agile Software Development module I built Cypress tests for the Leave Booking System's React front end, including tests that verified role-based access by signing in as each role and confirming the protected pages were either reachable or blocked. The patterns from that work, naming tests by the behaviour they verify, locating components by a stable test identifier rather than a fragile selector, and using fakes to avoid hitting a live back end, carried directly into the Compose tests written here.
+4.2 Tools and libraries
+The testing libraries used were selected to match the two levels of testing already described, and were drawn from the standard Android testing stack so that the choices would be familiar to any Android developer reading the code.
+For unit testing on the Java virtual machine, JUnit 4.13.2 provides the test runner and assertion framework, MockK 1.13.13 provides mocked test doubles in idiomatic Kotlin syntax, and kotlinx-coroutines-test 1.9.0 provides a deterministic dispatcher so that suspendfunctions and coroutine launches can be tested without races. JUnit was an established and stable choice rather than the newer JUnit 5, because Android tooling integrates with JUnit 4 most cleanly. MockK was chosen over a Java library such as Mockito because it understands Kotlin idioms directly, including final classes and coroutines, and produces more readable test code as a result. kotlinx-coroutines-test is the standard library partner of Kotlin's coroutine framework and is the correct tool for testing any code that suspends.
+For instrumented user-interface testing, AndroidX JUnit 1.2.1 provides the Android-specific test runner, Espresso Core 3.6.1 provides the underlying instrumentation framework, the Compose UI Test JUnit 4 integration from the Compose Bill of Materials 2026.04.01 provides semantic matchers for Compose hierarchies, MockK Android provides MockK's Android-compatible variant, and Hilt Android Testing 2.57.2 provides the test runner and dependency-injection support that allow a Compose screen to be hosted in a test activity. The Compose UI Test integration in particular was the right choice over plain Espresso, because it allows tests to locate Compose nodes by their accessibility semantics, the same contentDescription strings that screen readers use, rather than relying on rendered pixel positions.
+This dual choice of libraries means the two levels of testing each use the tooling best suited to their environment, while sharing MockK across both so test doubles are written in one consistent style throughout.
+4.3 Best practice in test structure
+Several practices applied throughout the test code amount to following the structural best practices the guidance asks for: deterministic setup, isolated dependencies, semantic identification of user-interface elements, readable test names, and a clean separation between production and test concerns.
+The first piece of structural work is the test runner that hosts instrumented tests. Figure 48 shows it.
+[FIGURE 48 — HiltTestRunner.kt]
+kotlin
+class HiltTestRunner : AndroidJUnitRunner() {
+override fun newApplication(
+cl: ClassLoader,
+className: String,
+context: Context
+): Application {
+return super.newApplication(cl, HiltTestApplication::class.java.name, context)
+}
+}
+As Figure 48 shows, the custom test runner overrides the normal Android instrumentation runner to construct a HiltTestApplication instead of the production SakinaApplication. The runner is registered in the project's Gradle configuration as the application's instrumentation runner for tests.
+This matters because instrumented Compose tests need a real Android application context, but they must not start the production application with all of its real Firebase services attached. Swapping in HiltTestApplication gives the tests a working Hilt graph that is otherwise free of production wiring, which is the precondition for substituting mocked repositories.
+The second piece is the test activity that hosts Compose content under test. The application uses a single Activity in production, MainActivity, but that Activity boots the full navigation graph and observes the real authentication state, neither of which is wanted in a unit-level user-interface test. The project therefore provides a separate HiltTestActivity whose only purpose is to host whatever Compose content a test sets on it.
+[FIGURE 49 — HiltTestActivity.kt]
+kotlin
+@AndroidEntryPoint
+class HiltTestActivity : ComponentActivity() {
+override fun onCreate(savedInstanceState: Bundle?) {
+super.onCreate(savedInstanceState)
+}
+}
+As Figure 49 shows, the test activity does nothing on creation. The @AndroidEntryPoint annotation makes it visible to Hilt so that anything composed inside it can use the same injection mechanism the production screens use. A test then calls composeRule.setContent { ... } to place whatever screen is being tested inside this empty activity.
+This matters because it isolates the screen under test from the rest of the application. A test of the bottom navigation bar can put just that bar inside the test activity, with a minimal navigation graph constructed in the test itself, rather than booting the entire application to reach the bar.
+The third piece is the deterministic main dispatcher for unit tests. ViewModels launch coroutines on the main dispatcher, which in production is the Android main thread; in unit tests, there is no Android main thread, and an undirected main dispatcher would make coroutine-based tests unreliable. Figure 50 shows the test rule that solves this.
+[FIGURE 50 — MainDispatcherRule.kt]
+kotlin
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule(
+private val testDispatcher: TestDispatcher = UnconfinedTestDispatcher()
+) : TestWatcher() {
+override fun starting(description: Description) {
+Dispatchers.setMain(testDispatcher)
+}
+override fun finished(description: Description) {
+Dispatchers.resetMain()
+}
+}
+As Figure 50 shows, the rule substitutes a deterministic test dispatcher in place of the real main dispatcher before each test, and restores the original dispatcher afterwards. Every unit test that touches a ViewModel uses this rule.
+This matters because it removes a whole category of test flakiness. A test that calls viewModel.increment() and then asserts on viewModel.uiState is only correct if the coroutine launched by increment has actually completed by the time of the assertion; the unconfined test dispatcher provided by the rule guarantees that.
+A representative unit test shows the practices that apply across the 75 unit tests in the project. Figure 51 shows one of the tasbeeh tests.
+[FIGURE 51 — TasbeehAutoSaveTest.kt, the target saves once test]
+kotlin
+class TasbeehAutoSaveTest {
+@get:Rule
+val mainDispatcherRule = MainDispatcherRule()
+private val testUid = "test-uid-123"
+private fun createViewModel(
+currentUser: FirebaseUser?,
+tasbeehRepository: TasbeehRepository = mockk(relaxed = true)
+): TasbeehViewModel {
+val authRepository = mockk<AuthRepository>()
+every { authRepository.currentUser } returns currentUser
+return TasbeehViewModel(authRepository, tasbeehRepository)
+}
+@Test
+fun `target saves once`() = runTest {
+val repository = mockk<TasbeehRepository>()
+coEvery { repository.saveSession(eq(testUid), any()) } answers {
+Response.Success(secondArg<TasbeehSession>())
+}
+every { repository.observeSessions(any()) } returns emptyFlow()
+val vm = createViewModel(currentUser = mockFirebaseUser(), tasbeehRepository = repository)
+vm.onTargetTextChange("2")
+vm.increment()
+vm.increment()
+vm.increment()
+coVerify(exactly = 1) { repository.saveSession(eq(testUid), any()) }
+assertTrue(vm.uiState.hasSavedCurrentSession)
+}
+}
+As Figure 51 shows, the test does several things that recur across the suite. It uses backtick-quoted natural-language test names so that test reports read as plain sentences. It uses a small builder method, createViewModel, to assemble the object under test with its dependencies, an example of the object-mother pattern that keeps individual tests short. It uses MockK to construct mocked repositories with specific return values configured for this single test. It pre-arranges the state with onTargetTextChange("2"), exercises the behaviour with three increment() calls, and then verifies two distinct things: that the save was called exactly once even though three increments were issued, and that the UI state reflects the saved status. The deterministic dispatcher from Figure 50 guarantees that the coroutine launched inside increment has completed by the time the assertions run.
+This matters because the same patterns are visible in every unit test: a rule for the dispatcher, a builder for the object under test, MockK for dependencies, a clear arrange-act-assert structure, and behaviour-oriented test names.
+A representative instrumented user-interface test shows the corresponding practices on the Compose side. Figure 52 shows part of the member navigation test.
+[FIGURE 52 — MemberNavUiTest.kt, the member tabs visible test]
+kotlin
+@HiltAndroidTest
+@RunWith(AndroidJUnit4::class)
+class MemberNavUiTest {
+@get:Rule(order = 0)
+val hiltRule = HiltAndroidRule(this)
+@get:Rule(order = 1)
+val composeRule = createAndroidComposeRule<HiltTestActivity>()
+@Before
+fun setUp() {
+hiltRule.inject()
+}
+@Test
+fun `member tabs visible`() {
+setBottomNav(UserRole.MEMBER)
+composeRule.onNodeWithText("Home").assertIsDisplayed()
+composeRule.onNodeWithText("Tasbeeh").assertIsDisplayed()
+composeRule.onNodeWithText("Qibla").assertIsDisplayed()
+composeRule.onNodeWithText("Prayers").assertIsDisplayed()
+composeRule.onNodeWithText("Community").assertIsDisplayed()
+}
+}
+As Figure 52 shows, the class is marked @HiltAndroidTest, which makes Hilt available to the test, and it declares two rules in a specific order: the HiltAndroidRule must run before the ComposeRule so that injection is complete before any Compose content is set. The setUp method calls hiltRule.inject() to perform that injection. The test itself constructs a minimal bottom navigation bar in the role of a Member, then locates each expected tab through its visible text and asserts it is displayed. A companion test in the same class, omitted here for brevity, performs the inverse: it asserts that an Admin's tab labels arenotvisible to a Member.
+This matters because it shows the semantic-matcher pattern at the heart of every instrumented test. The test does not look at pixels and does not need stable layout coordinates; it asks the Compose hierarchy "is there a node showing the text 'Home'?" and asserts on the answer. The same approach scales to every screen, because the production code carries either visible text, contentDescription strings, or explicit testTag identifiers that the tests can target by name.
+The fourth piece of structural practice is the way production code was deliberately made test-friendly. Across the application, interactive elements that a test needs to find by name carry an explicit testTag so they can be located unambiguously, even when their visible text changes. Login carries login_email_field, login_password_field, and login_sign_in_button. Signup carries signup_display_name_field, signup_email_field, signup_password_field, signup_confirm_password_field, and signup_create_button. Settings password change carries settings_current_password_field, settings_new_password_field, settings_confirm_password_field, and settings_update_password_button. The note editor carries note_title_field, note_body_field, note_tag_field, and note_save_button. The Imam application carries imam_application_mosque_name_field, imam_application_mosque_address_field, imam_application_contact_phone_field, imam_application_notes_field, and imam_application_submit_button. Navigation tabs, drawer items, note cards, mosque cards, the tasbeeh counter, back buttons, search buttons and add buttons all carry meaningful contentDescription strings.
+This matters because it is a direct, visible influence of testing on the implementation. The testTag and contentDescription additions exist in production code partly to make tests possible and partly to make the application accessible to screen readers; the same single addition serves both purposes, which is exactly the relationship the guidance asks the report to surface.
+The final piece of structural practice is the consistent use of test doubles to keep tests isolated. No test in the project makes a real network call or contacts Firebase; unit tests use MockK fakes built fresh per test, and instrumented tests assemble screens with MockK-backed ViewModels rather than booting the production navigation graph. This is the deliberate consequence of designing the application around repository interfaces rather than concrete data sources, as Section 2.3 explained.
+4.4 What was tested, per screen
+This subsection documents which screens have automated tests, what each test verifies, and what behaviour is tested beyond what the screenshot shows. Each tested screen is shown on both a phone and a tablet emulator, because the same tests pass on both formats and the same screen is therefore proven to render and behave correctly across device sizes.
+4.4.1 Login
+The Login screen is the application's gateway: it accepts an email and password, validates them locally, calls Firebase Authentication, and either signs the user in or surfaces an error.
+[FIGURE 53 — screenshot pair: phone + tablet, Login screen]
+The Login screen is covered by five instrumented user-interface tests and several supporting unit tests. The instrumented tests verify that the sign-in button does not act on empty fields, that invalid credentials surface a neutral "Email or password is incorrect" error rather thandistinguishing wrong email from wrong password, that malformed emails are caught client-side before any network attempt, and that a successful login produces the expected state transition. A throttling test verifies the screen's behaviour under repeated failed attempts. The behaviour not visible from the screenshot is the underlying error handling path, where the test confirms that the production code returns the deliberately neutral anti-enumeration message described in Section 3.5.4.
+4.4.2 Signup
+The Signup screen registers a new account, with separate paths for a Member signup and an Imam signup.
+[FIGURE 54 — screenshot pair: phone + tablet, Signup screen]
+The Signup screen is covered by instrumented tests and a substantial unit-test suite. The instrumented tests verify that the password rules from InputValidators are enforced visibly: a weak password, a password missing a digit, and a mismatch between password and confirmation each produce the appropriate message. Tests confirm that attempting to register with an already-existing email returns a clear error rather than a generic failure. Two security-flavoured tests confirm that a script-like email and an SQL-like email are rejected before any network call is made. The unit tests further verify the two role paths through signup, the Member signup placing the new user at role MEMBER and the Imam signup placing them at PENDING_IMAM, which is the state the verification workflow then operates on. The behaviour beyond the screenshot is therefore both validation enforcement and correct initial-role assignment.
+4.4.3 Settings (password change)
+The Settings screen's password-change flow requires the current password, a new password, and a confirmation, and re-authenticates the user before committing the change.
+[FIGURE 55 — screenshot pair: phone + tablet, Settings password change]
+The password-change flow is covered by both instrumented and unit tests. Instrumented tests cover the visible cases: empty fields, missing current password, mismatched confirmation, the new password being the same as the current one, and a successful change. Unit tests confirm that the underlying ViewModel correctly invokes the re-authentication step shown in Figure 42, that the current password is genuinely required, that a weak new password is rejected, and that a high-contrast preference change can be rolled back if the underlying save fails. The behaviour beyond the screenshot is the re-authentication call and the rollback path, neither of which is visible from a static image of the screen.
+4.4.4 Imam application
+The Imam application screen is the start of the verification workflow examined in Section 3.3.2.
+[FIGURE 56 — screenshot pair: phone + tablet, Imam application screen]
+This screen is covered by two instrumented tests. The first verifies that the UK phone-number validation, implemented in InputValidators, rejects a foreign phone number with the message "Use a UK phone number". The second verifies that a signed-out user cannot submit the form, which protects against a stale session being used to spoof a verification request. The behaviour beyond the screenshot is the validation rule and the signed-out submission guard.
+4.4.5 Navigation (the role-affects-screen evidence)
+The guidance asks specifically whether the user role affects what the user interface looks like on a particular screen. The bottom navigation bar is the clearest case in the application: a Member, an Imam and an Admin see three different sets of destinations from the same bottom-bar component, driven by the shared destinationsForRole function discussed in Section 2.2 and Section 3.2. This is verified by six instrumented tests, two per role.
+[FIGURE 57 — screenshot pair: phone + tablet, Bottom navigation as a Member]
+[FIGURE 58 — screenshot pair: phone + tablet, Bottom navigation as an Imam]
+[FIGURE 59 — screenshot pair: phone + tablet, Bottom navigation as an Admin]
+For each role, one test asserts that the role's correct tabs are visible and the other asserts that tabs belonging tootherroles are not visible. A Member is verified to see Home, Tasbeeh, Qibla, Prayers and Community, and is verifiednotto see Admin, Queue or Users. An Imam is verified to see Manage in place of Community. An Admin is verified to see only the moderation tabs. The behaviour beyond the screenshot is precisely this dual assertion: not only that the right tabs appear, but that the wrong tabs donotappear, which is a stronger test than visibility alone and is what makes the navigation suite act as a check on the role model itself.
+4.4.6 Tasbeeh
+The Tasbeeh screen is the dhikr counter examined in Section 3.2.1.
+[FIGURE 60 — screenshot pair: phone + tablet, Tasbeeh screen]
+The Tasbeeh screen is covered by three instrumented user-interface tests and a substantial unit-test suite. The instrumented tests cover three visible behaviours: that tapping the counter increases the count, that switching the dhikr type resets the session as designed, and that reaching the target produces the saved-message confirmation. The unit-test suite is broader, covering the increment guard against counting while saving, the decrement floor at zero, the target-input rules, the reset behaviour, custom dhikr labelling, signed-out savehandling, and the central business rule that reaching the target triggers exactly one save even if the user keeps tapping. The behaviour beyond the screenshot is the single-save guarantee shown in the unit test of Figure 51, which is genuine business logic that a screenshot alone cannot prove.
+4.4.7 Notes
+The Notes screen and its editor are covered by both layers of testing.
+[FIGURE 61 — screenshot pair: phone + tablet, Notes screen]
+Two instrumented tests cover the editor: that a note can be saved and that tag entry behaves correctly. A larger set of unit tests covers the underlying ViewModel behaviour: title required, duplicate tags handled, tag formatting normalisation, signed-out blocking, and the inline-load behaviour that supports the tablet master-detail layout. The behaviour beyond the screenshot is the tag normalisation rule, where tags are trimmed, lowercased, deduplicated and stripped of a leading hash, and the inline-load behaviour that powers the tablet experience without changing the phone experience.
+4.4.8 Admin (moderation flows)
+Two instrumented tests cover the administrative side of the application.
+[FIGURE 62 — screenshot pair: phone + tablet, Admin users screen]
+The first test verifies the self-protection rule that an Admin cannot perform privileged actions against their own account, which is one of the most important security guarantees in the application. The second test verifies that the mosque deletion flow surfaces the expected confirmation step before the cascading batch shown in Figure 39 is executed. Unit tests reinforce both behaviours: a KeepOwnAdminRoleTest confirms an Admin cannot demote themselves, an AdminSelfDeleteTest confirms they cannot delete their own account, and an AdminSelfSuspendTest confirms they cannot suspend themselves. Each of the audited admin actions, role updates, suspensions, profile deletions, mosque deletions, request approvals and rejections, also has a unit test confirming the corresponding audit-log entry is written.
+4.5 Unit testing
+The 75 unit tests written for Sakina are additional rigour rather than required work. The module's guidance is explicit that user-interface testing was the expected coverage and that unit testing carries marks only if it is present. It was added deliberately because the architecture supports it cheaply: every ViewModel and every validator depends on interfaces or pure functions, so each can be exercised without rendering a screen or contacting a network. The unit suite covers nine concern areas, summarised in Table 2.
+Table 2. Unit-test coverage by concern area.
+Concern
+Tests
+What is verified
+Auth
+8
+Login state transitions, signup paths for Member and PENDING_IMAM, password reset, password-confirmation matching, signup auth failures.
+Tasbeeh
+8
+Increment guard, decrement floor, target-input rules, reset, custom dhikr label, signed-out save handling, target-reached single-save guarantee.
+Notes
+6
+Title required, duplicate tag handling, tag formatting, inline load, signed-out blocking, save behaviour.
+Community
+4
+Mosque load, follow, unfollow, partial-failure of the two-step follow.
+Admin
+5
+Audit logging for role updates, suspensions, profile deletions, mosque deletions, plus the block on direct promotion to IMAM.
+Settings
+4
+Password change with re-authentication, current password required, high-contrast save, rollback on failed save.
+Security
+11
+Admin self-protection (delete, suspend, demote), enumeration-safe password reset, weak/whitespace password rejection, injection-style email and phone inputs rejected, weak signup password stops the auth call.
+UI state
+16
+Computed properties and validation predicates across login, signup, admin review, Imam application, mosque search, notes, and tasbeeh state.
+Validation
+13
+InputValidators email regex, password rules, password-strength guidance, UK phone format and sanitisation.
+This is enough volume to give the application genuine behavioural coverage. Two areas warrant specific comment.
+The first is the security suite. The eleven tests dedicated specifically to security exercise the application's defensive boundaries: an Admin cannot delete, suspend or demote themselves; the password-reset response is neutral and cannot be used to enumerate registered email addresses; passwords containing only whitespace are rejected; phone numbers containing injection-style content are sanitised; emails formatted as <script> tags or carrying SQL-style payloads are rejected before any network call is attempted; and the weak-password rule actually prevents the authentication call from running at all. These are not happy-path tests; they exist specifically to verify that the application's adversarial boundaries hold.
+The second is the validation suite. The thirteen tests on InputValidators cover the email regex against malformed and adversarial inputs, the password rules including length, the letter-and-digit requirement and the strength guidance the user interface shows, and the UK phone-number rules covering format, country code, sanitisation of spacing and punctuation, and rejection of non-UK numbers. Because InputValidators is the single component that decides whether user input is acceptable, testing it exhaustively at the unit level is high-value: every screen that uses it inherits a guarantee that the boundary holds.
+Across the whole unit suite, the practices shown in Figure 51 hold uniformly: the MainDispatcherRule makes coroutine-based tests deterministic, MockK provides the test doubles, builder methods reduce per-test boilerplate, and behaviour-named tests produce readable test reports.
+4.6 Test execution evidence
+This subsection presents the evidence that the tests described above actually pass. Four artefacts are shown: the test class folder, the unit-test run output, the instrumented-test run output across two emulators, and the corresponding generated HTML reports.
+Figure 63 shows the test class folder as it appears in Android Studio's project view, which is the evidence the guidance asks for that the test classes exist and are organised by concern.
+[FIGURE 63 — screenshot: Android Studio project pane expanded to show app/src/testandapp/src/androidTest, with each package and test file visible]
+As Figure 63 shows, the unit tests live under src/test/java/com/sakina/app/unit/, organised into nine packages matching the concern areas of Table 2, with the shared MainDispatcherRule sitting alongside them. The instrumented tests live under src/androidTest/java/com/sakina/app/espresso/, organised into six packages, with the HiltTestRunner at the top of the tree. The organisation by concern means a marker, or any future maintainer, can navigate directly from a feature in the application to the tests that cover it.
+The unit tests run as part of the normal Gradle build. Figure 64 shows the result.
+[FIGURE 64 — screenshot: Gradle console output of ./gradlew testDebugUnitTest showing 75 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESSFUL]
+As Figure 64 shows, all 75 unit tests pass on a clean build. Gradle also generates a navigable HTML report at app/build/reports/tests/testDebugUnitTest/index.html, shown in Figure 65, which breaks the result down per test class.
+[FIGURE 65 — screenshot: the HTML test report index page at app/build/reports/tests/testDebugUnitTest/index.html]
+The instrumented tests were executed twice, once against a Pixel 8a emulator representing a compact phone form factor and once against a Medium Tablet emulator representing theexpanded tablet form factor. Running the same set of tests against both formats verifies that the application's user interface behaves correctly across the device sizes for which it was designed in Section 2.4.
+Figure 66 shows the instrumented run against the phone emulator.
+[FIGURE 66 — screenshot: Gradle console output of ./gradlew connectedDebugAndroidTest against the Pixel 8a emulator, showing 32 tests passed]
+Figure 67 shows the same test suite running against the tablet emulator.
+[FIGURE 67 — screenshot: Gradle console output of ./gradlew connectedDebugAndroidTest against the Medium Tablet emulator, showing 32 tests passed]
+As Figures 66 and 67 show, the 32 instrumented user-interface tests pass on both the phone and the tablet emulator, giving 64 user-interface test executions in total. The corresponding HTML report at app/build/reports/androidTests/connected/index.html is shown in Figure 68.
+[FIGURE 68 — screenshot: the HTML test report for the instrumented run]
+The headline result is therefore that 75 unit tests pass on the JVM and 32 instrumented user-interface tests pass on each of two device formats, for a total of 139 individual test executions with no failures, no errors and no skipped tests at the time of writing. No test contacted Firebase or any other live network service, which is what makes these numbers a deterministic and repeatable measurement of the application's behaviour rather than a one-time observation.
+The security rules examined in Section 3.5.2 are validated separately, through the Firebase Console's Rules Playground, which simulates a request against the deployed rules and reports whether it would be permitted or denied. Several high-value cases were exercised in this way.
+[FIGURE 69 — Rules Playground screenshot: a signed-out user denied read access to /mosques]
+[FIGURE 70 — Rules Playground screenshot: a Member's attempt to set their own role to ADMIN denied]
+[FIGURE 71 — Rules Playground screenshot: a user denied read access to another user's /notes subcollection]
+[FIGURE 72 — Rules Playground screenshot: an Imam denied write access to a mosque they do not own]
+[FIGURE 73 — Rules Playground screenshot: an Admin permitted to delete a user profile and a mosque]
+[FIGURE 74 — Rules Playground screenshot: an Admin permitted to create an audit log entry but denied update or delete of an existing entry]
+As Figures 69 to 74 show, the rules behave as designed: anonymous access is denied, role self-promotion is denied, cross-user data access is denied, mosque writes are confined to the owning Imam, administrative deletion is permitted, and the audit log is append-only even to an Admin. The Playground evidence demonstrates that the most important security guarantees of the application are enforced server-side as Section 3.5.2 claims.
+4.7 Critical discussion and reflection
+The testing approach is strong in several areas and honestly weaker in others, and the value of acknowledging both is in showing engineering judgement about where to invest test effort and where the limits genuinely lie.
+The strongest part of the suite is its coverage of business logic and security boundaries. The seventy-five unit tests are well beyond the volume the brief required and exercise the application's actual rules: the tasbeeh's single-save guarantee, the password-change re-authentication, the admin self-protection rules, the input validators, and the deliberately neutral error responses that prevent account enumeration. The thirty-two instrumented user-interface tests cover the highest-traffic screens and the role-aware navigation that is the visible expression of the application's trust model, and they pass on both a phone and a tablet emulator, which is direct evidence of the device-format work designed in Section 2.4 and implemented across Section 3.
+Five gaps are worth naming honestly.
+The first is that several screens do not yet have instrumented user-interface tests. Home, Prayers, Qibla, the Community detail screen, Profile, the Manage Mosque screen and the Announcement Editor are not covered at the instrumented level. The reasons differ. Home is a composite of role-specific content tested through its constituents. Prayers and Qibla depend on device location and motion sensors, which are difficult to drive deterministically from a test; testing them properly would require fake location and fake sensor inputs, which is a known pattern but was not in scope for this submission. Profile, Manage Mosque and the Announcement Editor were lower-priority because their behaviour overlaps substantially with screens thatarecovered, but instrumented coverage there is a clear improvement for production. This was identified while compiling the test inventory for this section, and it is recorded as future work.
+The second is the absence of a Hilt test module with @UninstallModules that swaps the production module's bindings for fake repositories at the test boundary, in the manner the taught material demonstrated. The implemented approach instead constructs each ViewModel directly with MockK-backed dependencies inside the test, then composes the screen under test against that ViewModel. This is still isolated, deterministic, and free of real Firebase contact, but it deviates from the lecture's pattern. The deviation was deliberate,because constructing per-test doubles inline kept individual tests self-contained and easy to read, but the production-grade equivalent would be a single replacement module that binds fake repositories once across the whole instrumented suite. This is recorded as a future refactor.
+The third is that the Firestore security rules are not yet covered by automated rules-unit-tests, the executable form of testing that would assert each rule against a list of cases. The Rules Playground evidence in Section 4.6 covers the same cases manually and was the form of validation the module's security material accepted, but an automated suite using Firebase's rules-unit-testing library would protect against future changes to the rules silently breaking a guarantee. This is recorded as future work and was already named as such in Section 3.5.2.
+The fourth is that there is no full end-to-end test that drives the application against a live or emulated Firebase back end, exercising the whole stack including the security rules. Because every test in the current suite uses doubles, the suite verifies the application's logic but does not verify the integration of that logic with the real backend. A production-grade addition would be a small set of end-to-end tests, run against the Firebase Local Emulator Suite, that exercise representative journeys such as a signup followed by an Imam application followed by an admin approval.
+The fifth is that the per-screen visual layout itself is not asserted. The instrumented tests verify that the right elements appear and the right text is displayed, but they do not verify that the screens look as designed; a regression that, for example, broke the tablet two-column layout but kept the elements present would not be caught. Screenshot testing tools exist for Compose and would be the production solution; this is again recorded as future work rather than left implicit.
+It is worth being explicit about which design decisions, taken earlier in the project, are the reason these tests are possible at all. The Model-View-ViewModel layering in Section 2.3 made ViewModels addressable in isolation. The repository pattern, defining each data source as an interface, allowed MockK to provide a test double for every data source without touching production code. The Response sealed class in Section 2.3 made success, loading and failure states explicit and asserting on them straightforward. Hilt's dependency-injection seam allowed the production application to be replaced by HiltTestApplication for instrumented runs. And the contentDescription and testTag strings added throughout the user interface for accessibility, discussed in Section 3.7, doubled as stable test selectors. These decisions were not made for testing alone, but the test suite is the proof that they paid off.
+The most direct piece of prior learning behind this work was the user-interface testing done in the Agile Software Development module. That project built a React front end for the Leave Booking System with Cypress tests, including a suite of role-based-access tests that signed in as each role and asserted that the protected pages were either reachable orblocked. Three habits from that work carried directly into the Compose tests here: naming tests by the behaviour they verify rather than by the implementation under test, locating elements by stable identifiers rather than by their layout position, and using fakes or doubles rather than driving a live back end during tests. The Compose semantic-matcher approach is unfamiliar at first sight, but the underlying discipline, "ask the rendered tree what it contains, then assert on it," is the same discipline Cypress applies to a rendered web page. What was new in this project, and required independent reading beyond the taught material, was the integration of Hilt's testing facilities with the Compose test rule, in particular the rule ordering shown in Figure 52, and the use of kotlinx-coroutines-test to make ViewModel tests deterministic.
+The testing strategy is therefore a deliberate position rather than a default. The brief required user-interface testing and that requirement is met across the most important screens, on two device formats. Unit testing was added on top to cover business logic and security boundaries cheaply and at scale, and that addition is genuinely well above the baseline the guidance describes. The honest gaps, several screens not yet covered, the missing Hilt test module pattern, the manual rules validation, the absence of end-to-end and screenshot tests, are named with their production-grade fixes, so that what is here is presented for what it is and what is missing is presented as understood, not overlooked.

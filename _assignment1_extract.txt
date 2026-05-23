@@ -1,0 +1,120 @@
+School of Digital Technologies, Innovation and Business
+Module Name: Creating Mobile Applications
+Module Code: COMP60044
+Title of Assignment: Assignment 1 - report (minimum of 1500 words) documenting the design, implementation and testing decisions made during the development of this solution.
+Module Learning Outcomes for This Assignment
+Outcome
+Follow a systematic approach to design, implement and test a native mobile solution.
+Develop and secure a web service to be used by the mobile solution.
+Demonstrate critical understanding of the architecture, components and security required for android apps.
+University of Staffordshire Module Descriptors
+Submission deadlines
+26th of May 2026 – 09:30AM via Blackboard
+Fundamental requirements
+In this assignment, you must satisfy all the following fundamental requirements, otherwise you could be awarded zero marks for the assignment.
+You must be the only author of the work you submit for assessment. Any code submitted that is the result of generative AI must be clearly identified to establish if the work demonstrates the knowledge and capabilities of the learner. You must not have help with this assignment from any person except for members of the regular teaching team. You are reminded of the university’s policy about academic misconduct, as described at: http://www.staffs.ac.uk/assets/academic_misconduct%201516_tcm44-84941.pdf
+You must submit your assignment via this module’s Blackboard presence using the links provided in the Assessment section.
+AI Declaration
+AI Declaration
+Definition
+Limited
+AI tools may be used in a narrow or specific way which does not replace your own work or constitute plagiarism as defined by the Institution’s academic misconduct procedure.
+Acceptable (limited uses of AI) are:
+Idea development (not assessed work): AI may be used to support the development of initial ideas – however, you will need to explain the reasoning behind their work.
+Learning support: AI may be used in the early stages of preparation, helping to explore complex concepts, reinforce understanding, and strengthen learning before tackling assessments.
+Clarification and explanation: You can use AI to check your understanding of challenging terms, phrases, or concepts (as a tool to aid comprehension, not a substitute for the deeper engagement and analysis required in assessed tasks).
+Exploring further resources: AI may be used to suggest additional readings or references to broaden your research and deepen your engagement with the subject.
+Note: You will need to declare where ANY of the above uses has been used.
+Scenario
+Your employer has asked you to put together a prototype application that demonstrates the knowledge and techniques that you have developed through the completion of this module (both from the taught content as well as your own research and prior experience); with this in mind, you will identify related use cases from within your line of business that the app will support - and your tutor (acting as employer) will confirm that these are suitable for this assessment.
+Working on your own, design, implement, test and document a mobile app following industry best practices that meaningfully interacts with a web service (e.g. Google Cloud Platform, AWS, Azure) that you will create. The web service will also pay attention to industry best practice for the security of communication and data.
+Your report will discuss your design, implementation and testing decisions for this app.
+Mapping to Knowledge, Skills and Behaviours
+Key
+Knowledge, Skills and Behaviour
+K21
+How to operate at all stages of the software development life cycle and how each stage is applied in a range of contexts. For example, requirements analysis, design, development, testing, implementation.
+K22
+Principles of a range of development techniques, for each stage of the software development cycle that produce artefacts and the contexts in which they can be applied. For example, UML, unit testing, programming, debugging, frameworks, architectures.
+K24
+How to interpret and implement a design, compliant with functional, non-functional and security requirements including principles and approaches to addressing legacy software development issues from a technical and socio-technical perspective. For example, architectures, languages, operating systems, hardware, business change.
+K25
+The factors affecting product quality and approaches for how to control them throughout the development process. For example, security, code quality, coding standards.
+S18
+Use appropriate analysis methods, approaches and techniques in software engineering projects to deliver an outcome that meets requirements.
+S19
+Implement software engineering projects using appropriate software engineering methods, approaches and techniques.
+S21
+Determine, refine, adapt and use appropriate software engineering methods, approaches and techniques to evaluate software engineering project outcomes.
+S22
+Evaluate learning points arising from software engineering work undertaken on a project including use of methods, analysis undertaken, selection of approach and the outcome achieved to identify both lessons learnt and recommendations for improvements to future projects.
+Mark Scheme
+Criterion (KSB)
+>=70%
+50-69%
+40-49%
+<40%
+Mark
+Design Decisions
+Excellent design and a critical discussion of the following areas:
+Considerations made to produce the designs (app and data)
+Selection of a range of appropriate component (including navigation)
+Architectural design
+Excellent consideration of different device formats in the designs
+Data design choices/structure are justified and address all parts of the design
+Appropriate images, diagrams and tables (where appropriate) are used to aid communication.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Very good design and a discussion of the following areas:
+Considerations made to produce the designs (app and data)
+Selection of a range of appropriate component (including navigation)
+Architectural design
+Excellent consideration of different device formats in the designs
+Data design choices/structure are justified and address all parts of the design
+Appropriate images, diagrams and tables (where appropriate) are used to aid communication.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Satisfactory design and a discussion of some of the following areas:
+Considerations made to produce the designs (app and data)
+Selection of a range of appropriate component (including navigation)
+Architectural design
+Excellent consideration of different device formats in the designs
+Data design choices/structure are justified and address all parts of the design
+Appropriate images, diagrams and tables (where appropriate) are used to aid communication.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Little or no evidence of one or more of the criterion included under 40-49%
+/20
+Implementation Decisions
+All use cases implemented; you will critically discuss and demonstrate:
+Selection and implementation of suitable components have been communicated very well.
+How the implementation of the webservice for data storage and retrieval is of a professional standard.
+All appropriate security features have been identified and challenges appropriately addressed.
+How industry best practice has been applied throughout this process.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Most use cases implemented; you will discuss and demonstrate:
+Selection and implementation of suitable components have been communicated well.
+How the implementation of the webservice for data storage and retrieval is of a good standard.
+Most appropriate security features have been identified and challenges addressed.
+How industry best practice has been applied in this process.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Some use cases implemented; you will discuss and demonstrate:
+Selection and implementation of suitable components have been communicated.
+How the implementation of the webservice for data storage and retrieval is of a satisfactory standard.
+Some appropriate security features have been identified and challenges are somewhat addressed.
+Where industry best practice has been applied in this process.
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Little or no evidence of one or more of the criteria included under 40-49%
+/45
+Testing Decisions
+Choice of testing methods and what to include for each has been justified
+Tools selected for testing are appropriate
+Best practice in terms of testing and testing tools was followed
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Choice of testing methods and what to include for each has been justified
+Tools selected for testing are mostly appropriate
+Best practice in terms of testing and testing tools was largely followed
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Choice of testing methods discussed
+Tools selected for testing are discussed
+Best practice in terms of testing and testing tools is somewhat discussed
+Where possible we will see reflection on how previous learning has influenced the decision making here.
+Little or no evidence of one or more of the criterion included under 40-49%
+/35

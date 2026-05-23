@@ -1,0 +1,1165 @@
+
+--- PAGE 1 ---
+Android Application Development – UI Testing with Espresso – part 2 
+1 
+Author: Phil James  
+ Learning Outcomes    
+ Follow a systematic approach to design, implement and test a native mobile solution.     
+    
+Key    Knowledge, Skills and Behaviour      
+K21     
+How to operate at all stages of the software development life cycle and how each stage is 
+applied in a range of contexts. For example, requirements analysis, design, development, 
+testing, implementation.    
+K25     The factors affecting product quality and approaches for how to control them throughout 
+the development process. For example, security, code quality, coding standards.     
+K26     How to select and apply a range of software tools used in Software Engineering.     
+K27     Approaches to the interpretation and use of artefacts. For example, UML, unit tests, 
+architecture.    
+S19     Implement software engineering projects using appropriate software engineering 
+methods, approaches and techniques.     
+S21     
+Determine, refine, adapt and use appropriate software engineering 
+methods, approaches and techniques to evaluate software engineering project 
+outcomes.    
+  
+  
+
+--- PAGE 2 ---
+Android Application Development – UI Testing with Espresso – part 2 
+2 
+Author: Phil James  
+ 
+  
+Contents 
+Learning Outcomes   ................................................................................................................... 1 
+Before we continue  ..................................................................................................................... 3 
+Strings.xml .............................................................................................................................. 4 
+Reminder re Navigation  ....................................................................................................... 6 
+NavigationGraph (modification) ............................................................................................... 7 
+RememberNavController  ........................................................................................................ 9 
+HomeScreen Tests (user signed in with role set to STAFF in Firestore)  ....................................... 10 
+AddScreen (for adding a ticket) – users signed in with STAFF role  .............................................. 15 
+ItemView (modification)  ........................................................................................................ 21 
+ManagerHome (signed in with role set to MANAGER in firestore) ............................................... 22 
+Manager Edit Ticket (user signed in with role set to MANAGER)  ................................................. 31 
+ 
+  
+
+--- PAGE 3 ---
+Android Application Development – UI Testing with Espresso – part 2 
+3 
+Author: Phil James  
+Before we continue 
+If you are experiencing an error when you try and sign into a previously authorised user  via the 
+app, it is likely that your default firebase rules have expired. If you are not experiencing a 
+problem then please ignore the following guidance.  
+Go to the Firebase console, s elect Firestore, then the tab for Rules 
+Modify the Security rules to  the following (and then press Publish) 
+service cloud.firestore { 
+  match /databases/{database}/documents {  
+    match /{document=**} { 
+      allow read, write: if request.auth != null ; 
+    } 
+  } 
+} 
+ 
+Note: The content of this and how to improve the rules will be discussed in the Security lecture.  
+If you are implementing the login aspect of the app last (i.e. you have anonymous log in set but 
+not yet added email and password), you could TEMPORARILY amend the security rules to the 
+following rule which requires no authentication or restrictions:  
+service cloud.firestore { 
+  match /databases/{database}/documents {  
+    match /{document=**} { 
+      allow read, write: if true; 
+    } 
+  } 
+} 
+ 
+Or, you could TEMPORARILY add the following code to the start of your MainActivity:  
+// Temporarily sign in anonymously to satisfy Firestore security rules  
+// until the full Authentication flow is implemented.  
+FirebaseAuth.getInstance().signInAnonymously() 
+    .addOnCompleteListener { task -> 
+        if (task.isSuccessful) { 
+            android.util.Log.d("TRACE_AUTH" , "Anonymous sign-in successful") 
+        } else { 
+            android.util.Log.e("TRACE_AUTH" , "Anonymous sign-in failed" , task.exception) 
+        } 
+    } 
+  
+
+--- PAGE 4 ---
+Android Application Development – UI Testing with Espresso – part 2 
+4 
+Author: Phil James  
+Strings.xml 
+Updated list… should you be missing a string during the following pages.  
+<resources> 
+    <string name="app_name">AuthenticationExample</string> 
+    <string name="id_hint">Id</string>  
+    <string name="id_error_message">Id is blank</string>  
+    <string name="first_name_hint">First Name</string>  
+    <string name="first_name_error_message">Firstname is blank</string>  
+    <string name="surname_hint">Surname</string> 
+    <string name="surname_error_message">Surname is blank</string>  
+    <string name="tel_no_hint">Telephone number</string>  
+    <string name="tel_no_error_message">Telephone number is blank</string>  
+    <string name="description_hint">Description</string> 
+    <string name="description_error_message">Description is blank</string>  
+    <!-- Add Ticket Screen --> 
+    <string name="add_ticket">Add Ticket</string>  
+    <string name="title_hint">Title</string>  
+    <string name="title_error_message">Title is blank</string>  
+    <!-- Home Screen --> 
+    <string name="staff_home">Staff Home</string>  
+    <!-- Manager Home Screen --> 
+    <string name="manager_home">Manager Home</string>  
+    <string name="view_ticket_button">View Ticket</string>  
+    <string name="delete_ticket_button">Delete Ticket</string>  
+    <string name="cancel_deletion_button">Cancel</string> 
+    <string name="confirm_deletion_button">Confirm</string> 
+    <string name="confirm_deletion_dialog_heading">Confirm ticket deletion?</string>  
+    <string name="confirm_deletion_dialog_message">This will delete your ticket and all related 
+notes</string> 
+    <!-- Manager Edit Ticket Screen --> 
+    <string name="manager_edit_ticket">Edit Ticket</string>  
+    <string name="update_status_of_ticket_button">Update Status</string>  
+    <string name="status_options">Status Options</string>  
+    <string name="add_note_button">Add Note</string>  
+    <string name="note_text">Note Details</string>  
+    <string name="note_text_error_message">Note is blank</string>  
+    <!-- LoginScreen --> 
+    <string name="login_screen">Login Screen</string>"  
+    <string name="email">Email</string> 
+    <string name="email_error_message">Please insert a valid email.</string>  
+    <string name="password">Password</string>  
+    <string name="password_error_message">Please insert a valid password</string>  
+    <!-- Sign Up Screen --> 
+    <string name="sign_up_screen">Sign Up Screen</string>"  
+    <string name="verify_email">Verify email</string>  
+    <string name="forgot_password">Forgot password</string>  
+
+--- PAGE 5 ---
+Android Application Development – UI Testing with Espresso – part 2 
+5 
+Author: Phil James  
+    <string name="sign_up_button">Sign Up</string>  
+    <!-- Buttons --> 
+    <string name="add_ticket_button">Add</string> 
+    <string name="back_button">Back</string>  
+    <string name="submit_button">Submit</string> 
+</resources> 
+ 
+Folder Structure (for reference)  
+  
+
+
+--- PAGE 6 ---
+Android Application Development – UI Testing with Espresso – part 2 
+6 
+Author: Phil James  
+Reminder re Navigation 
+In part 1 we relied on the NavigationGraph to take us to the LoginPage (as that is the 
+startDestination set in NavigationGraph).  
+MainActivity 
+@AndroidEntryPoint 
+class MainActivity : ComponentActivity() {  
+    override fun onCreate(savedInstanceState: Bundle?) {  
+        super.onCreate(savedInstanceState) 
+        enableEdgeToEdge() 
+        setContent { 
+            AuthenticationExampleTheme { 
+                NavigationGraph() 
+            } 
+        } 
+    } 
+} 
+ 
+Snippet from NavigationGraph  which directs to the LOGIN screen on start  
+NavHost(navController, 
+    startDestination = NavScreen.LOGIN.route) { 
+We do not want to start from LOGIN when testing each of the screens, so we will see how this 
+can be achieved in the following examples!  
+  
+
+--- PAGE 7 ---
+Android Application Development – UI Testing with Espresso – part 2 
+7 
+Author: Phil James  
+NavigationGraph (modification) 
+Earlier in the module the code for the navigation graph EXIT route featured a simple solution to 
+closing down the app , but that approach is not testable as such, from internal testing 
+framework – so, in our tests (as you will see in the next few pages),  we are going to amend to a 
+testable approach as follows:  
+composable(NavScreen.EXIT.route) { 
+    val authViewModel: AuthViewModel = hiltViewModel()  
+    authViewModel.signOut() 
+ 
+    val context = LocalContext.current 
+    finishAffinity(context as Activity) 
+} 
+Retrieve the current context (assumes that it is an activity – could use ? for safety) and asking it 
+to shut down the current task. Passing the activity tells the app that you have the authority to 
+complete the task.  
+  
+
+--- PAGE 8 ---
+Android Application Development – UI Testing with Espresso – part 2 
+8 
+Author: Phil James  
+BottomNavBar (modify) 
+Inside this component we had defined a private function called createListOfItems.  
+By removing the private scope of this function, we can also use this from our test class to return 
+a list of all NavScreens for a particular role.  
+fun createListOfItems(userRole: UserRole): List<NavScreen> {  
+    val navScreenItemsForUserRole = when (userRole) {  
+        UserRole.MANAGER -> listOf(NavScreen.MANAGER_HOME) 
+        UserRole.STAFF -> listOf(NavScreen.HOME, NavScreen.ADD) 
+        UserRole.UNKNOWN -> emptyList() 
+    } 
+    return navScreenItemsForUserRole + NavScreen. EXIT 
+} 
+  
+
+--- PAGE 9 ---
+Android Application Development – UI Testing with Espresso – part 2 
+9 
+Author: Phil James  
+RememberNavController 
+• TestNavHostController is a testing version of NavHostController. It requires the context 
+(Android environment) to initialise , and it uses the context to save the state of the 
+navigation (or register listeners for things like pressing the back button).  
+• Remember wrapped around a block of code ensures that data is not lost (without it a 
+new version of the TestNavHostController would be created it time a recomposition 
+occurred – thus resetting to the start destination on each composition).  
+• Use of apply configures the controller to add a ComposeNavigator to handle the screen 
+navigation (TestNavHostController does not handle the actual navigation)  before 
+returning the reference to TestNavController. 
+Each of the composable test classes will use this composable – so it makes sense to create a 
+file for this function rather than repeat the code  for each class. 
+@Composable 
+fun rememberTestNavController(): TestNavHostController { 
+    val context = LocalContext.current 
+ 
+    return remember { 
+        TestNavHostController(context).apply { 
+            navigatorProvider.addNavigator(ComposeNavigator()) 
+        } 
+    } 
+} 
+In production we have been using rememberNavController() but this version makes it easier to 
+check state such as current screen, test navigation logic without animations needing to be 
+completed or verify the entire history of the navigation stack.  
+TestNavHostController  |  API reference  |  Android Developers 
+  
+  
+
+--- PAGE 10 ---
+Android Application Development – UI Testing with Espresso – part 2 
+10 
+Author: Phil James  
+HomeScreen Tests (user signed in with role set to STAFF 
+in Firestore) 
+It is vital that you review the app and the code that relates to it.  So review the HomeScreen 
+composable, and how it uses ItemView for the list items (should really move this file to 
+presentation/screen/components as it is also used in ManagerHome) , and the 
+HomeScreenViewModel as this interacts with dependencies that we need to mock the 
+behaviour of. 
+ 
+ 
+Figure: Home Screen – showing one ticket belonging to the authorised user   
+  
+We can see that this screen contains a bottom navigation 
+bar with 3 options (Home, Add and Exit).  
+That there is title text… but importantly a lazy list that 
+shows any tickets belonging to that staff user.  
+There could be other things not apparent from observation 
+that require a look at the screen component itself – so 
+check that as well (and the view model).  
+
+--- PAGE 11 ---
+Android Application Development – UI Testing with Espresso – part 2 
+11 
+Author: Phil James  
+Reminder of the HomeScreen parameters:  
+@Composable 
+fun HomeScreen(modifier: Modifier = Modifier,  
+               text: String, 
+               vm: HomeScreenViewModel = hiltViewModel(), 
+               userRole: UserRole, 
+               navController: NavHostController, 
+) { 
+    val items by vm.items.collectAsStateWithLifecycle() 
+    var selectedIndexToHighlight by remember { mutableIntStateOf (-1) } 
+• text used as the title of the page  
+• vm view model that we will be interacting with  
+• userRole and  navController are passed to the BottomNavBar  so have no influence on 
+this screen other than what will be displayed in the nav bar  (which we will be testing so it 
+is important to choose the correct role when creating the HomeScreen in 
+rule.setContext in the setHomeAsStartDestination function (see the next page)  
+ 
+I am demonstrating the following tests for this screen here:  
+• Default screen on arrival (check bottom navigation and default display…)  
+• Two navigation options work from this screen – Add and Exit  
+• That a ticket is included in the lazy list if it belongs to that particular staff member. I am 
+not testing for a lazy list with an item that does not belong to that particular staff 
+member, as the logic for that is in the DAO and we are not mocking that (so that test 
+would be a foregone conclusion to pass).  
+ 
+@HiltAndroidTest 
+@UninstallModules(AuthModule::class) 
+class HomeScreenTests { 
+    @get:Rule(order = 0)  
+    var hiltRule = HiltAndroidRule(this)  
+    @get:Rule(order = 1)  
+    var rule = createAndroidComposeRule <HiltTestActivity>() 
+ 
+    @Inject 
+    lateinit var authRepo: AuthRepo   
+    @Inject 
+    lateinit var ticketRepo: TicketRepo 
+ 
+    lateinit var navController: TestNavHostController 
+In the view model: 
+    private val auth: AuthRepo, 
+    private val ticketRepo: TicketRepo 
+ 
+
+--- PAGE 12 ---
+Android Application Development – UI Testing with Espresso – part 2 
+12 
+Author: Phil James  
+    private val SIGNED_IN_USER_ID = "111"  
+ 
+    @Before 
+    fun setUp() { 
+        hiltRule.inject() 
+    } 
+ 
+    fun setHomeAsStartDestination(listOfTickets: List<Ticket> = emptyList()) { // pass, or provide empty list  
+        val mockUser = mock(FirebaseUser::class.java) 
+        whenever(authRepo.currentUser).thenReturn(mockUser) 
+        whenever(authRepo.getUserId()).thenReturn(SIGNED_IN_USER_ID ) 
+        whenever(ticketRepo.findByUserId(SIGNED_IN_USER_ID )).thenReturn(flowOf(listOfTickets))  
+ 
+ 
+ 
+ 
+ 
+ 
+        rule.setContent { 
+            navController = rememberTestNavController() 
+            NavHost(navController, startDestination = NavScreen.HOME.route) { 
+                composable(NavScreen.HOME.route) { 
+                    HomeScreen( 
+                        text = rule.activity.getString(R.string.staff_home), 
+                        userRole = UserRole.STAFF, // only staff can view this screen so set accordingly  
+                        navController = navController 
+                    ) 
+                } 
+                composable(NavScreen.ADD.route) { // needed for test for navigation to this screen 
+                    AddScreen( 
+                        text = rule.activity.getString(R.string.add_ticket), 
+                        userRole = UserRole.STAFF, // only staff can view this screen so set accordingly  
+                        navController = navController 
+                    ) 
+                } 
+                composable(NavScreen.EXIT.route) {// needed for test for navigation to this screen 
+                    val context = LocalContext.current 
+                    finishAffinity(context as Activity) 
+                } 
+            } 
+        } 
+    } 
+ 
+ 
+ 
+NavScreen.HOME.route is the key destination 
+here as we are testing this screen. The other two 
+destinations (ADD and EXIT) are required so that 
+the bottom nav bar takes us to those destinations 
+when the relevant destination is clicked.  
+In the view model – all of this occurs when the view model is initialised:  
+val userId = auth.getUserId() ?: throw Exception("User ID not found after sign -in") 
+ val items: StateFlow<List<Ticket>> =  ticketRepo.findByUserId(userId) 
+        .stateIn( 
+            … 
+            initialValue = emptyList() //minimum requirement for lazy list  
+        ) 
+SIGNED_IN_USER is used by more than one test so define 
+here 
+
+--- PAGE 13 ---
+Android Application Development – UI Testing with Espresso – part 2 
+13 
+Author: Phil James  
+    @Test 
+    fun `check bottom navigation bar and default display for a staff user`() {  
+        setHomeAsStartDestination() // empty list is created 
+ 
+        // Is the screen title displayed? 
+        rule.onNodeWithText(rule.activity.getString( R.string.staff_home)).assertIsDisplayed() 
+        // Is bottom navigation bar present?  
+        rule.onNode(hasContentDescription ("bottom navigation bar")). assertIsDisplayed() 
+        val navItems = rule.onAllNodes( hasAnyAncestor (hasContentDescription ("bottom navigation bar")) 
+and hasClickAction ()) 
+       // retrieve all of the destinations for this role  
+       val expectedRoutesForStaffUser = createListOfItems (UserRole.STAFF) 
+      // establish if the number of nav items present matches those expected              
+      navItems.assertCountEquals (expectedRoutesForStaffUser.size) 
+      // establish that actual destinations included in the nav bar match those expected              
+       expectedRoutesForStaffUser.forEach { item -> 
+             rule.onNodeWithText(item.route).assertExists() 
+       } 
+    } 
+ 
+    @Test 
+    fun `lazy list displays ticket assigned to the user` () { 
+        val testTicket = Ticket( 
+            title = "Test Ticket" , 
+            createdByCustomerId = SIGNED_IN_USER_ID, 
+            updatedAt = Date() 
+        ) 
+        
+        setHomeAsStartDestination(listOf(testTicket))  
+ 
+        rule.onNodeWithText(testTicket.toString()).assertIsDisplayed () 
+    } 
+ 
+    // no value in tests for an empty list  
+ 
+    @Test 
+    fun `navigate to the add screen`() {  
+        setHomeAsStartDestination() // empty list is created 
+        rule.onNodeWithText(NavScreen.ADD.route).performClick () 
+ 
+        // We should now be on the add screen 
+        rule.onNodeWithText(rule.activity.getString(R.string.add_ticket)).assertIsDisplayed () 
+        // You could check for other elements specific to the add screen here as well but they are also 
+checked by the add screen tests  
+    } 
+ 
+ 
+Remember inside setHomeAsStartDestination  
+whenever(ticketRepo.findByUserId(SIGNED_IN
+_USER_ID)).thenReturn(flowOf(listOfTickets)) 
+
+--- PAGE 14 ---
+Android Application Development – UI Testing with Espresso – part 2 
+14 
+Author: Phil James  
+ 
+ 
+    @Test 
+    fun `navigate to the exit screen`() {  
+        setHomeAsStartDestination() // empty list is created 
+ 
+        rule.onNodeWithText(NavScreen.EXIT.route).performClick() 
+ 
+         rule.runOnIdle { 
+             assertTrue(rule.activity.isFinishing) 
+         } 
+    } 
+} 
+Rule.runOnIdle – test waits until all pending UI actions are processed.  
+isFinishing – process of closing.  
+
+--- PAGE 15 ---
+Android Application Development – UI Testing with Espresso – part 2 
+15 
+Author: Phil James  
+AddScreen (for adding a ticket) – users signed in with 
+STAFF role 
+ 
+  
+Figure: Add Screen – in its initial state  
+@Composable 
+fun AddScreen(modifier: Modifier = Modifier,  
+               text: String, 
+               vm: AddScreenViewModel = hiltViewModel(), 
+               userRole: UserRole, 
+               navController: NavHostController, 
+) { 
+• text used as the title of the page  
+• vm view model that we will be interacting with  
+• userRole and  navController are passed to the BottomNavBar so have no influence on 
+this screen other than what will be displayed in the nav bar  (which we will be testing so it 
+is important to choose the correct role when creating the HomeScreen in 
+rule.setContext in the setAddAsStartDestination function (see the next page)  
+ 
+  
+We can see that this screen contains a bottom navigation 
+bar with 3 options (Home, Add and Exit).  
+That there is title text… also title and description text 
+boxes, as well as a submit button.  We will create class 
+level matchers for each of these.  
+There could be other things not apparent from observation 
+that require a look at the screen component itself – so 
+check that as well (and the view model).  
+
+--- PAGE 16 ---
+Android Application Development – UI Testing with Espresso – part 2 
+16 
+Author: Phil James  
+I am demonstrating the following tests for this screen here:  
+• Initial state of the screen on arrival  
+• Separate test for bottom navigation bar for a Staff user  
+• Two navigation options work from this screen – Add and Exit  
+• Setting the title as invalid does not enable the submit button  
+• Setting the description as invalid does not enable the  submit button 
+• Enter valid details for the title and description enables the user to save a ticket  
+ 
+@HiltAndroidTest 
+@UninstallModules(AuthModule::class) 
+class AddScreenTests { 
+    @get:Rule(order = 0)  
+    var hiltRule = HiltAndroidRule(this)  
+    @get:Rule(order = 1)  
+    var rule = createAndroidComposeRule <HiltTestActivity>() 
+    @Inject 
+    lateinit var authRepo: AuthRepo 
+    @Inject 
+    lateinit var ticketRepo: TicketRepo 
+ 
+    lateinit var navController: TestNavHostController  
+ 
+    lateinit var titleTextFieldMatcher: SemanticsMatcher 
+    lateinit var descriptionTextFieldMatcher: SemanticsMatcher 
+    lateinit var submitButtonMatcher: SemanticsMatcher 
+ 
+    private val SIGNED_IN_USER_ID = "111"  
+    private val VALID_DESCRIPTION = "valid description"  
+    private val VALID_TITLE = "valid title"  
+ 
+ 
+ 
+ 
+ 
+ 
+authRepo and ticketRepo are required by 
+the view models (either for the start 
+destination or for the screen navigation to 
+in a test). 
+Define semantic matchers for each of the 
+text fields and submit button  – defined 
+here as they are needed repeatedly. 
+SIGNED_IN_USER_ID, VALID_TITLE and 
+VALID_DESCRIPTION are used by more 
+than one test so define here  
+
+--- PAGE 17 ---
+Android Application Development – UI Testing with Espresso – part 2 
+17 
+Author: Phil James  
+ 
+    @Before 
+    fun setUp() { 
+        hiltRule.inject() 
+ 
+        titleTextFieldMatcher = hasText(rule.activity.getString(R.string.title_hint)) 
+        descriptionTextFieldMatcher = hasText(rule.activity.getString(R.string.description_hint)) 
+        submitButtonMatcher = hasText(rule.activity.getString(R.string.submit_button)) and 
+hasClickAction () 
+    } 
+ 
+    fun createMockUser(){ ///this info is not needed for all tests so call this as needed 
+        val mockUser = mock(FirebaseUser::class.java) 
+        whenever(authRepo.currentUser).thenReturn(mockUser) 
+        whenever(authRepo.getUserId()).thenReturn(SIGNED_IN_USER_ID ) 
+    } 
+ 
+ 
+    fun setAddAsStartDestination() {  
+        rule.setContent { 
+            navController = rememberTestNavController() 
+ 
+            NavHost(navController, startDestination = NavScreen.ADD.route) { 
+                composable(NavScreen.ADD.route) { 
+                    AddScreen( 
+                        text = rule.activity.getString(R.string.add_ticket), 
+                        userRole = UserRole.STAFF, // only staff can view this screen so set accordingly  
+                        navController = navController 
+                    ) 
+                } 
+                composable(NavScreen.HOME.route) {// needed for navigation to this screen  
+                    HomeScreen( 
+                        text = rule.activity.getString(R.string.staff_home), 
+                        userRole = UserRole.STAFF, // only staff can view this screen so set accordingly  
+                        navController = navController 
+                    ) 
+                } 
+                composable(NavScreen.EXIT.route) {// needed for navigation to this screen  
+                    val context = LocalContext.current 
+                    finishAffinity(context as Activity) 
+                } 
+            } 
+        } 
+    } 
+ 
+ 
+NavScreen.ADD.route is the key destination here 
+as we are testing this screen. The other two 
+destinations (HOME and EXIT) are required so that 
+the bottom nav bar takes us to those destinations 
+when the relevant destination is clicked.  
+We don’t need this behaviour 
+in all of our tests so just call 
+this function if our test needs 
+it. 
+
+--- PAGE 18 ---
+Android Application Development – UI Testing with Espresso – part 2 
+18 
+Author: Phil James  
+    @Test 
+    fun `check bottom navigation bar for a staff user`() {  
+        setAddAsStartDestination() 
+ 
+        // Is the screen title displayed? 
+        rule.onNodeWithText(rule.activity.getString(R.string.add_ticket)).assertIsDisplayed () 
+        // Is bottom navigation bar present?  
+        val navItems = rule.onAllNodes( hasAnyAncestor (hasContentDescription ("bottom 
+navigation bar")) and hasClickAction ()) 
+       // retrieve all of the destinations for this role  
+       val expectedRoutesForStaffUser = createListOfItems (UserRole.STAFF) 
+      // establish if the number of nav items present matches those expected  
+      navItems.assertCountEquals (expectedRoutesForStaffUser.size) 
+      // establish that actual destinations included in the nav bar match those expected  
+      expectedRoutesForStaffUser.forEach { item -> 
+           rule.onNodeWithText(item.route).assertExists() 
+     } 
+    } 
+ 
+    @Test 
+    fun `check initial state of the text fields and submit button`() {  
+        setAddAsStartDestination() 
+        // Hint text is displayed for title and description fields (so text fields are empty)  
+        rule.onNode(titleTextFieldMatcher).assertIsDisplayed () 
+        rule.onNode(descriptionTextFieldMatcher).assertIsDisplayed () 
+        // Submit button is not enabled 
+        rule.onNode(submitButtonMatcher).assertIsDisplayed().assertIsNotEnabled () 
+        // Error messages are visible 
+      
+rule.onNodeWithText(rule.activity.getString(R.string.title_error_message )).assertIsDisplayed () 
+        
+rule.onNodeWithText(rule.activity.getString(R.string.description_error_message )).assertIsDispla
+yed() 
+    } 
+ 
+ 
+    @Test 
+    fun `adding an invalid title does not enabled the submit button`() {  
+        val invalidTitle = "a" .repeat(4) // <5 chars as per UI state check 
+        setAddAsStartDestination() 
+        rule.onNode(titleTextFieldMatcher).performTextInput(invalidTitle) 
+        rule.onNode(descriptionTextFieldMatcher).performTextInput(VALID_DESCRIPTION)  
+ 
+        rule.onNode(submitButtonMatcher).assertIsDisplayed().assertIsNotEnabled () 
+    } 
+ 
+
+--- PAGE 19 ---
+Android Application Development – UI Testing with Espresso – part 2 
+19 
+Author: Phil James  
+ 
+    @Test 
+    fun `adding an invalid description does not enabled the submit button`() {  
+        val invalidDescription = "a" .repeat(9) // <10 as per UI state check 
+        setAddAsStartDestination() 
+ 
+        rule.onNode(titleTextFieldMatcher).performTextInput(VALID_TITLE) 
+        rule.onNode(descriptionTextFieldMatcher).performTextInput(invalidDescription)  
+ 
+        rule.onNode(submitButtonMatcher).assertIsDisplayed().assertIsNotEnabled () 
+    } 
+ 
+    @Test 
+    fun `adding valid ticket data enables the user to save the ticket`() {  
+        createMockUser() 
+        setAddAsStartDestination() 
+        rule.onNode(titleTextFieldMatcher).performTextInput(VALID_TITLE) 
+        rule.onNode(descriptionTextFieldMatcher).performTextInput(VALID_DESCRIPTION)  
+ 
+        // Assert button is enabled so we can click 
+        rule.onNode(submitButtonMatcher).performClick() 
+ 
+        runBlocking { 
+            verify(ticketRepo).insert(argThat { ticket -> 
+                ticket.title == VALID_TITLE && 
+                        ticket.description == VALID_DESCRIPTION && 
+                        ticket.createdByCustomerId == SIGNED_IN_USER_ID 
+            }) 
+        } 
+    } 
+ 
+    @Test 
+    fun `navigate to the home screen`() {  
+        createMockUser() 
+        whenever(ticketRepo.findByUserId(SIGNED_IN_USER_ID )).thenReturn(flowOf(emptyList ())) 
+ 
+        setAddAsStartDestination() 
+        rule.onNodeWithText(NavScreen.HOME.route).performClick () 
+ 
+        // We should now be on the home screen 
+        rule.onNodeWithText(rule.activity.getString(R.string.staff_home)).assertIsDisplayed () 
+        // You could check for other elements specific to the add screen here as well but they are 
+also checked by the add screen tests  
+    } 
+ 
+ 
+ 
+We can use verify that insert was 
+called and that the relevant data was 
+passed. 
+In the view model we have: 
+ticketRepo.insert(newTicket)  
+This does not return anything  so no need to 
+define a mock 
+
+--- PAGE 20 ---
+Android Application Development – UI Testing with Espresso – part 2 
+20 
+Author: Phil James  
+ 
+ 
+    @Test 
+    fun `navigate to the exit screen`() {  
+        setAddAsStartDestination() 
+ 
+        rule.onNodeWithText(NavScreen.EXIT.route).performClick() 
+ 
+        rule.runOnIdle { 
+            assertTrue(rule.activity.isFinishing) 
+        } 
+    } 
+} 
+  
+Bit of a delay with testing this so 
+test as follows. 
+
+--- PAGE 21 ---
+Android Application Development – UI Testing with Espresso – part 2 
+21 
+Author: Phil James  
+ItemView (modification) 
+One of the tests in ManagerHome  needs to identify if the background colour has changed as the 
+result of selecting a specific ItemView in our lazy list. To do this we are going to modify the Text 
+inside the ItemView so that it adds a user defined semantics element called 
+BackgroundColourKey  which we can then refer to in our tests . 
+val BackgroundColourKey = SemanticsPropertyKey<Color>("BackgroundColour") 
+var SemanticsPropertyReceiver.backgroundColour by BackgroundColourKey  
+@Composable 
+fun ItemView(index: Int,  
+             item: String, 
+             selected: Boolean, 
+             onClick: (Int) -> Unit){ 
+    // Determine colour of item by row and if selected  
+    val itemBackgroundColour = when { 
+        selected -> Color.Black 
+        index % 2 == 0 -> Color.LightGray 
+        else -> Color.Gray 
+    } 
+ 
+    Text( 
+        text = item, 
+        color = if (selected) Color.White else Color.Black, 
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,  
+        modifier = Modifier.clickable { onClick.invoke(index) } 
+                            .background(itemBackgroundColour) 
+                            .padding(10.dp) 
+                            .semantics(mergeDescendants = true)  { backgroundColo ur = itemBackgroundColour } 
+    ) 
+} 
+The test itself (from the following class): 
+    fun `if a ticket is selected then the view and delete buttons are enabled`() {  
+        setManagerHomeAsStartDestination(listOf(testTicket)) 
+ 
+        rule.onNodeWithText(testTicket.toString()).assertIsDisplayed ().performClick() 
+        // Are the buttons enabled? 
+        rule.onNode(viewTicketButtonMatcher).assertIsDisplayed ().assertIsEnabled () 
+        rule.onNode(deleteTicketButtonMatcher).assertIsDisplayed ().assertIsEnabled () 
+        // Is the selected ticket displayed?  
+        rule.onNode(ticketToSelectMatcher).assertIsDisplayed () 
+        // Is the selected ticket highlighted? (background colour should be black)  
+        rule.onNode(ticketToSelectMatcher).assert( 
+            SemanticsMatcher.expectValue(BackgroundColo urKey, Color.Black) 
+        ) // could be moved to a helper function as a reusable matcher if needed  
+    }  
+Use of semantics allows us to define a 
+semantic value that we can test plus 
+mergeDescendents=true avoids any 
+issues where a component is nested 
+inside, adding this property ensures that 
+we can identify this via onNodeWithText. 
+
+--- PAGE 22 ---
+Android Application Development – UI Testing with Espresso – part 2 
+22 
+Author: Phil James  
+ManagerHome (signed in with role set to MANAGER in 
+firestore) 
+ 
+      
+Figure: Manager home screen now featuring a LazyList of Tickets as well as view and delete buttons 
+We can see that this screen contains a bottom navigation 
+bar with 2 options (ManagerHome and Exit).  
+That there is title text… but importantly a lazy list that 
+shows any tickets in the system (not specific to the 
+manager in any way).  
+There are also two buttons: view ticket and delete ticket.  
+There could be other things not apparent from observation 
+(such as the alert dialog) that require a look at the screen 
+component itself – so check that as well (and the view 
+model). 
+
+--- PAGE 23 ---
+Android Application Development – UI Testing with Espresso – part 2 
+23 
+Author: Phil James  
+ 
+Figure: Manager home screen with buttons enabled as ticket from the lazy list has been selected 
+ 
+Figure: Delete confirmation when delete ticket button has been pressed 
+  
+
+
+--- PAGE 24 ---
+Android Application Development – UI Testing with Espresso – part 2 
+24 
+Author: Phil James  
+@Composable 
+fun ManagerHomeScreen(modifier: Modifier = Modifier,  
+                        text: String, 
+                        vm: ManagerHomeScreenViewModel = hiltViewModel(),  
+                        userRole: UserRole, 
+                        navController: NavHostController, 
+                        selectTicketFromList: (Ticket?) -> Unit, 
+                        onClickGo ToEditTicketScreen: () -> Unit 
+) { 
+    val keyboard = LocalSoftwareKeyboardController .current 
+    val items by vm.items.collectAsStateWithLifecycle() 
+    var selectedIndexToHighlight by remember { mutableIntStateOf (-1) } 
+    var showDeletionConfirmationDialog by remember { mutableStateOf(false) } 
+• text used as the title of the page  
+• vm view model that we will be interacting with  
+• userRole and  navController are passed to the BottomNavBar so have no influence on 
+this screen other than what will be displayed in the nav bar  (which we will be testing so it 
+is important to choose the correct role when creating the HomeScreen in 
+rule.setContext in the setManagerHomeAsStartDestination function (see the next page)  
+• selectTicketFromList stores the ticket that was selected from the lazy list after clicking 
+on it 
+• onClickGo ToEditTicketScreen: () contains the navigation to the manager edit screen  
+ 
+I am demonstrating the following tests for this screen here  (and you will note as you look at the 
+test code itself, that a number of new aspects of testing are evident here) : 
+• Check the navigation options work from this screen – Exit (via nav bar), ManagerEdit (this 
+last one is done from the button click of view ticket)  
+• Initial state of the screen on arrival and the bottom navigation bar for a Manager user  
+• Selecting a ticket enables the view ticket and delete ticket buttons  
+• Selecting a ticket then pressing the delete button will display an alert dialog to confirm  
+• Selecting cancel on the alert dialog removes the dialog, not the ticket  
+• Selecting confirm on the alert dialog deletes the ticket and the dialog  
+   
+
+
+--- PAGE 25 ---
+Android Application Development – UI Testing with Espresso – part 2 
+25 
+Author: Phil James  
+ 
+@HiltAndroidTest 
+@UninstallModules(AuthModule::class) 
+class ManagerHomeTests { 
+    @get:Rule(order = 0)  
+    var hiltRule = HiltAndroidRule(this)  
+    @get:Rule(order = 1)  
+    var rule = createAndroidComposeRule <HiltTestActivity>() 
+    @Inject 
+    lateinit var authRepo: AuthRepo 
+    @Inject 
+    lateinit var ticketRepo: TicketRepo 
+ 
+    lateinit var navController: TestNavHostController  
+ 
+    private val SIGNED_IN_USER_ID = "111"  
+ 
+    lateinit var viewTicketButtonMatcher: SemanticsMatcher 
+    lateinit var deleteTicketButtonMatcher: SemanticsMatcher 
+    lateinit var ticketToSelectMatcher: SemanticsMatcher 
+ 
+    @Before 
+    fun setUp() { 
+        hiltRule.inject() 
+ 
+        viewTicketButtonMatcher = hasText(rule.activity.getString(R.string.view_ticket_button)) and 
+hasClickAction () 
+        deleteTicketButtonMatcher = hasText(rule.activity.getString(R.string.delete_ticket_button )) and 
+hasClickAction () 
+        ticketToSelectMatcher = hasText(testTicket.toString()) 
+    } 
+ 
+    private val testTicket = Ticket( 
+        title = "Test Ticket" , 
+        createdByCustomerId = SIGNED_IN_USER_ID, 
+        updatedAt = Date() 
+    ) 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+Creating these matchers explicitly 
+here as they are often required by the 
+tests so centralising it makes the 
+tests themselves easier to read. Just 
+remember to initialise in @before! 
+This Ticket object is used in several 
+tests so it makes sense to define it 
+here, rather than in individual tests.  
+
+--- PAGE 26 ---
+Android Application Development – UI Testing with Espresso – part 2 
+26 
+Author: Phil James  
+    fun setManagerHomeAsStartDestination(ticketsFlow: List<Ticket> = emptyList()) { 
+        setManagerHomeAsStartDestination(flowOf(ticketsFlow)) 
+    }    
+ 
+    fun setManagerHomeAsStartDestination(ticketsFlow: Flow<List<Ticket>>) {  
+        whenever(ticketRepo.findAll()).thenReturn(ticketsFlow) // for manager home screen to display tickets  
+ 
+        rule.setContent { 
+            navController = rememberTestNavController() 
+ 
+            NavHost(navController, startDestination = NavScreen.MANAGER_HOME.route) { 
+                composable(NavScreen.MANAGER_HOME.route) { 
+                    ManagerHomeScreen( 
+                        text = rule.activity.getString(R.string.manager_home), 
+                        userRole = UserRole.MANAGER, // make sure to get this right! 
+                        navController = navController, 
+                        selectTicketFromList = { testTicket }, 
+                        onClickGo ToEditTicketScreen = { 
+navController.navigate(NavScreen.MANAGER_EDIT_TICKET .route) } 
+                    ) 
+                } 
+                composable(NavScreen.MANAGER_EDIT_TICKET.route) { // needed for navigation to this screen  
+                    ManagerEditTicket( 
+                        titleText = rule.activity.getString(R.string.manager_edit_ticket ), 
+                        selectedTicket = testTicket, 
+                        returnToHomeScreen = { 
+                            navController.popBackStack() 
+                        }, 
+                        userRole = UserRole.MANAGER, // make sure to get this right! 
+                        navController = navController  
+                    ) 
+                } 
+                composable(NavScreen.EXIT.route) { // needed for navigation to this screen  
+                    val context = LocalContext.current 
+                    finishAffinity(context as Activity) 
+                } 
+            } 
+        } 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+On the face of it, having two separate functions here – with one calling the 
+other seems unnecessary – particularly as we could modify the 2 nd function 
+to have an emptyList as a default and then wrap a flowOf around the list in 
+the whenever action – and it would be ok if it wasn’t for this test:  
+confirming a deletion removes the ticket and the dialog  
+
+--- PAGE 27 ---
+Android Application Development – UI Testing with Espresso – part 2 
+27 
+Author: Phil James  
+    @Test 
+    fun `check bottom navigation bar and default display for a manager`() {  
+        setManagerHomeAsStartDestination() 
+ 
+        // Is the screen title displayed? 
+        rule.onNodeWithText(rule.activity.getString( R.string.manager_home)).assertIsDisplayed() 
+        // Is bottom navigation bar present and does it have the correct options for a manager?  
+        rule.onNode(hasContentDescription ("bottom navigation bar")). assertIsDisplayed() 
+        val navItems = rule.onAllNodes( hasAnyAncestor (hasContentDescription ("bottom navigation bar")) 
+and hasClickAction ()) 
+       // retrieve all of the destinations for this role  
+       val expectedRoutesForManager = createListOfItems (UserRole.MANAGER) 
+       // establish if the number of nav items present matches those expected  
+       navItems.assertCountEquals (expectedRoutesForManager.size) 
+       // establish that actual destinations included in the nav bar match those expected  
+      expectedRoutesForManager.forEach { item -> 
+          rule.onNodeWithText(item.route).assertExists() 
+      } 
+ 
+        // Are the buttons present but disabled since no ticket is selected?  
+        rule.onNode(viewTicketButtonMatcher).assertIsDisplayed ().assertIsNotEnabled () 
+        rule.onNode(deleteTicketButtonMatcher).assertIsDisplayed ().assertIsNotEnabled () 
+    } 
+ 
+    @Test 
+    fun `if a ticket is selected then the view and delete buttons are enabled`() {  
+        setManagerHomeAsStartDestination(listOf(testTicket)) 
+        // Is the selected ticket displayed - if so click it 
+       rule.onNode(ticketToSelectMatcher).performClick () 
+        // Is the selected ticket highlighted? (background colour should be black)  
+        rule.onNode(ticketToSelectMatcher).assert( 
+            SemanticsMatcher.expectValue(BackgroundColorKey , Color.Black) 
+        ) 
+        // Are the buttons enabled? 
+        rule.onNode(viewTicketButtonMatcher).assertIsDisplayed ().assertIsEnabled () 
+        rule.onNode(deleteTicketButtonMatcher).assertIsDisplayed ().assertIsEnabled ()   
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+--- PAGE 28 ---
+Android Application Development – UI Testing with Espresso – part 2 
+28 
+Author: Phil James  
+ 
+ 
+    @Test 
+    fun `clicking delete on a selected ticket displays an Alert dialog`() {  
+        setManagerHomeAsStartDestination(listOf(testTicket)) 
+ 
+        rule.onNode(ticketToSelectMatcher).performClick () 
+        rule.onNode(deleteTicketButtonMatcher).performClick () 
+ 
+        // Alert dialog should now be displayed with the correct title, message and buttons  
+rule.onNodeWithText(rule.activity.getString(R.string.confirm_deletion_dialog_heading )).assertIsDisplayed
+() 
+        
+rule.onNodeWithText(rule.activity.getString(R.string.confirm_deletion_dialog_message )).assertIsDisplaye
+d() 
+        
+rule.onNodeWithText(rule.activity.getString(R.string.confirm_deletion_button )).assertIsDisplayed ().assert
+IsEnabled() // added this text to strings.xml 
+        
+rule.onNodeWithText(rule.activity.getString(R.string.cancel_deletion_button )).assertIsDisplayed ().assertI
+sEnabled() 
+    } 
+ 
+    @Test 
+    fun `cancelling the dialog after selecting a ticket removes the dialog`() {  
+        setManagerHomeAsStartDestination(listOf(testTicket)) 
+ 
+        rule.onNode(ticketToSelectMatcher).performClick () 
+        rule.onNode(deleteTicketButtonMatcher).performClick () 
+        rule.onNodeWithText(rule.activity.getString(R.string.cancel_deletion_button )).performClick () 
+ 
+        rule.onNode(isDialog()).assertDoesNotExist() 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+--- PAGE 29 ---
+Android Application Development – UI Testing with Espresso – part 2 
+29 
+Author: Phil James  
+ 
+ 
+    @Test 
+    fun `confirming a deletion removes the ticket and the dialog`() {  
+        val ticketFlow = MutableStateFlow (listOf(testTicket)) 
+ 
+        setManagerHomeAsStartDestination(ticketFlow) 
+        // we could verify delete is called but it not be a test of the UI  
+        rule.onNode(ticketToSelectMatcher).performClick () 
+        rule.onNode(deleteTicketButtonMatcher).performClick () 
+        rule.onNodeWithText(rule.activity.getString(R.string.confirm_deletion_button )).performClick() 
+ 
+        ticketFlow.value = emptyList() // modify the flow which should be reflected in the interface  
+ 
+        rule.onNode(isDialog()).assertDoesNotExist() 
+        // the ticket should no longer be displayed 
+       rule.onNode(ticketToSelectMatcher).assertDoesNotExist() 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+    @Test 
+    fun `navigate to the exit screen`() {  
+        setManagerHomeAsStartDestination() 
+        rule.onNodeWithText(NavScreen.EXIT.route).performClick() 
+ 
+        rule.runOnIdle { 
+            assertTrue(rule.activity.isFinishing) 
+        } 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+We need to take into consideration the impact of a change to the list on 
+the visible list. To replicate this, we need to define our ticket in a 
+mutable state flow. Remember that in 
+setManagerHomeAsStartDestination we have the following:  
+whenever(ticketRepo.findAll()).thenReturn(ticketsFlow) 
+So, when later in th is test we amend the value of ticket flow to 
+emptyList() – this will be reflected in what is displayed  (no ticket is 
+visible) and then the test will be successful. 
+
+--- PAGE 30 ---
+Android Application Development – UI Testing with Espresso – part 2 
+30 
+Author: Phil James  
+ 
+    @Test 
+    fun `navigate to the manager edit screen`() {  
+        setManagerHomeAsStartDestination(listOf(testTicket)) 
+        // mocks required for the destination vm screen to load without error when we navigate to it  
+        val mockUser = mock(FirebaseUser::class.java) 
+        whenever(authRepo.currentUser).thenReturn(mockUser) 
+        whenever(authRepo.getUserId()).thenReturn(SIGNED_IN_USER_ ID) 
+ 
+        runBlocking { // required dependency action for destination vm to load without error  
+            whenever(ticketRepo.getAllNotesForTicket(testTicket.uid)).thenReturn(emptyList()) 
+        } 
+ 
+        // select a ticket 
+        rule.onNode(ticketToSelectMatcher).assertIsDisplayed ().performClick () 
+        rule.onNode(viewTicketButtonMatcher).performClick () 
+ 
+        // we should now be on the manager edit screen  
+        rule.onNodeWithText(rule.activity.getString(R.string.manager_edit_ticket )).assertIsDisplayed () 
+        // you could check for other elements specific to the edit screen here as well  
+    } 
+} 
+  
+
+--- PAGE 31 ---
+Android Application Development – UI Testing with Espresso – part 2 
+31 
+Author: Phil James  
+Manager Edit Ticket (user signed in with role set to 
+MANAGER) 
+ 
+ 
+Figure: Edit Ticket screen showing a ticket selected by the MANAGER  
+Note: No tests added for this – but they will be the same as those in the other classes.  

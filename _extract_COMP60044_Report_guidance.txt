@@ -1,0 +1,145 @@
+
+--- PAGE 1 ---
+COMP60044: Creating Mobile Applications – Report Guidance 
+1 
+Author: Phil James  
+From the brief: 
+Assignment 1 - report (minimum of 1500 words) documenting the design, implementation and 
+testing decisions made during the development of this solution.   
+The report weighting is 40%. 
+Remember – the tutor awards marks according to the mark scheme and where appropriate (and 
+sufficient) evidence is present to do so. 
+Learning Outcome  
+Follow a systematic approach  to design, implement and test a native mobile solution.  
+Develop and secure a web service to be used by the mobile solution . 
+Demonstrate critical understanding  of the architecture, components and security required for android apps.  
+“Working on your own , design, implement, test and document a  mobile app following industry best 
+practices that meaningfully interacts with a web service (e.g. Google Cloud Platform, AWS, Azure) 
+that you will create. The web service will also  pay attention to industry best practice for the security 
+of communication and data ”. 
+Design Decisions (20%) 
+“Excellent design and a critical discussion of the following areas:”  
+ 
+Considerations made to produce the 
+designs (app and data)  
+Identify the design choices made – identify the 
+requirements and users – what is the app, where is it used, 
+how it is used. 
+Selection of a range of appropriate 
+component (including navigation)  
+Include a link to the designs e.g. Figma.  
+The tutor will esta blish if the components used on each 
+screen are the most appropriate (chosen to   fit the 
+purpose). 
+Architectural design (folder structure and 
+separation of responsibilities are 
+discussed in the presentation) 
+Include a class diagram here. 
+What design patterns are applied in your app?  
+Excellent consideration of different device 
+formats in the designs  
+Figma (or similar) UI designs are included for  all screens – 
+both for mobile and tablet formats.  
+Data design choices/structure are justified 
+and address all parts of the design  
+Data design identifying the Firestore (or other cloud 
+provider) data – collections and fields are justified – why 
+those collections (or why not), why those fields (or why 
+not). 
+Local data design if you are using something like 
+Rooms/SQLite to store data locally.  
+For the design section we also see the following on the mark scheme “Appropriate images, 
+diagrams and tables (where appropriate) are used to aid communication.”  
+ 
+“Where possible we will see reflection on how previous learning has influenced the decision making 
+here.” 
+When discussing the above, explain how what you have learned from previous modules or the 
+workplace, and its impact on you at this stage of the process. How did this module help move this 
+
+--- PAGE 2 ---
+COMP60044: Creating Mobile Applications – Report Guidance 
+2 
+Author: Phil James  
+knowledge and skills forward? What additional research did you do personally – or need to look at 
+following this module?  
+Implementation Decisions (45%) 
+“All use cases implemented; you will critically discuss and demonstrate” 
+• Demonstrate – clearly you are not running this in a report but demonstrate through your 
+writeup that you understand the choices made, the code implemented, etc.  
+• Critically discuss – analyse your implementation, evaluate its strengths and weaknesses of 
+your implementation (in each of the areas below)  – how well did it go? What didn’t go so 
+well here? Where have you deviated from the lecture examples – and why?  
+Selection and implementation of suitable 
+components have been communicated 
+very well. 
+In the design section you identified the proposed 
+components – but what was implemented? What 
+challenges did you when implementing them?  
+Include snippets of the code for each component and a 
+brief discussion of its workings.  
+How the implementation of the 
+webservice for data storage and retrieval 
+is of a professional standard.  
+What does the implementation look like?  
+Include snippets of the code that manages data storage 
+and retrieval. 
+Discuss its effectiveness.  
+All appropriate security features have 
+been identified and challenges 
+appropriately addressed. 
+Identify what security features you implemented – why 
+these? 
+How effective are they? 
+How industry best practice has been 
+applied throughout this process.  
+Where best practice has been followed – identify! 
+“Where possible we will see reflection on how previous learning has influenced the decision making 
+here.” 
+When discussing the above, explain how what you have learned from previous modules or the 
+workplace, and its impact on you at this stage of the process. How did this module help move this 
+knowledge and skills forward? What additional research did you do pe rsonally – or need to look at 
+following this module?  
+  
+  
+
+--- PAGE 3 ---
+COMP60044: Creating Mobile Applications – Report Guidance 
+3 
+Author: Phil James  
+Testing Decisions (35%) 
+Our focus in this module has been on UI testing , so there is no expectation of unit testing the 
+solution. If you have done this then clearly that should be included here and marks will be awarded 
+for this work. 
+Choice of testing methods and what to 
+include for each has been justified  
+Identify what should be tested on each screen – include a 
+screen shot and summary of the tests for each screen. 
+Identify any behaviour not visible from the screenshot that 
+requires tests. 
+Does the user role affect what the UI looks like on a 
+particular screen? 
+Include a screen shot of your test class folder.  
+Tools selected for testing are appropriate  Identify the testing libraries chosen and why they were 
+selected. 
+Best practice in terms of testing and 
+testing tools was followed  
+Identify how the test classes themselves were structured 
+and why. 
+Naming of tests. Setup and teardown. Use of object mother 
+pattern (object creation for use in several tests). Use of 
+constants. 
+Management of dependencies, etc.  Use of semantic 
+matchers. Test doubles (mocks and stubs). Considerations 
+when interacting with cloud storage.  
+Impact of tests on the implementation – e.g. additions to 
+the Strings.xml file, additional classes to manage the use of 
+Hilt for testing, use of contentDescription or testTag (if 
+used) to identify specific components.  
+“Where possible we will see reflection on how previous learning has influenced the decision making 
+here.” 
+When discussing the above, explain how what you have learned from previous modules or the 
+workplace, and its impact on you at this stage of the process. How did this module help move this 
+knowledge and skills forward? What additional research did you do pe rsonally – or need to look at 
+following this module?  
+ 
+ 

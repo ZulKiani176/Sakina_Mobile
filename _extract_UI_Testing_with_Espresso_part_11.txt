@@ -1,0 +1,1056 @@
+
+--- PAGE 1 ---
+Android Application Development – UI Testing with Espresso – part 1 
+1 
+Author: Phil James  
+  
+  
+Learning Outcomes    
+ Follow a systematic approach to design, implement and test a native mobile solution.     
+    
+Key    Knowledge, Skills and Behaviour      
+K21     
+How to operate at all stages of the software development life cycle and how each stage is 
+applied in a range of contexts. For example, requirements analysis, design, development, 
+testing, implementation.    
+K25     The factors affecting product quality and approaches for how to control them throughout 
+the development process. For example, security, code quality, coding standards.     
+K26     How to select and apply a range of software tools used in Software Engineering.     
+K27     Approaches to the interpretation and use of artefacts. For example, UML, unit tests, 
+architecture.    
+S19     Implement software engineering projects using appropriate software engineering 
+methods, approaches and techniques.     
+S21     
+Determine, refine, adapt and use appropriate software engineering 
+methods, approaches and techniques to evaluate software engineering project 
+outcomes.    
+  
+  
+
+--- PAGE 2 ---
+Android Application Development – UI Testing with Espresso – part 1 
+2 
+Author: Phil James  
+ 
+  
+Contents 
+Learning Outcomes   ................................................................................................................... 1 
+Recap on the Testing Pyramid...................................................................................................... 3 
+UI Testing ................................................................................................................................. 4 
+build.gradle ............................................................................................................................. 5 
+Strings.xml .............................................................................................................................. 6 
+Initial Exposure to Espresso  ........................................................................................................ 8 
+CustomButton ......................................................................................................................... 8 
+CustomButton Tests ................................................................................................................ 9 
+CustomTextField.................................................................................................................... 11 
+CustomTextField Tests ........................................................................................................... 13 
+BottomNavBar ....................................................................................................................... 16 
+testTag ................................................................................................................................... 16 
+build.gradle (module)  ............................................................................................................ 17 
+HiltTestRunner (androidTest) ................................................................................................. 18 
+TestAuthModule (androidTest) ............................................................................................... 18 
+HiltTestActivity (androidTest) ................................................................................................. 19 
+AndroidManifest.xml  ............................................................................................................. 19 
+LoginScreenTests .................................................................................................................. 20 
+LoginScreenTests .................................................................................................................. 22 
+SignUpScreenTest ................................................................................................................. 27 
+TestSuite................................................................................................................................ 30 
+ 
+  
+
+--- PAGE 3 ---
+Android Application Development – UI Testing with Espresso – part 1 
+3 
+Author: Phil James  
+Recap on the Testing Pyramid 
+  
+Figure 1: Cohn’s Pyramid of Automated Testing (Fowler, 2018)   
+Write tests with different granularity (unit most granular, UI least granular).   
+The more high -level you get, the fewer tests you should have (because they are 
+combining/interacting several classes together and evaluating the outcomes).   
+ 
+UI tests are higher up the pyramid as there are less of them as you are testing the running 
+system (you have to launch/run the application) to determine if it behaves as expected (do 
+buttons work, does the UI display all the relevant controls, does the nav igation work, is the 
+validation working, etc). This type of testing is much slower than unit tests that just run in 
+isolation.  
+ 
+Is a Pyramid the correct shape?  
+It depends on if you have more unit tests than others!   
+Some systems don’t have the complexity to require as many unit tests subsequently they 
+are more like a rectangle than a pyramid.   
+Read this: https://medium.com/@eliasnogueira/testing -geometrics-shapes-evolution -of-
+testing-pyramid-f473c6a50688  
+ 
+  
+
+
+--- PAGE 4 ---
+Android Application Development – UI Testing with Espresso – part 1 
+4 
+Author: Phil James  
+UI Testing 
+In Android we can make use of the Espresso framework to ensure UI behaviour is as expected  – 
+it enables us to write tests that interact with the UI in the same way that a live user would  
+(entering text, clicking buttons, etc).  
+The framework integrates well with Android Studio and is (overall) very straightforward to use 
+(after some initial experimentation). 
+To demonstrate we are going to look at the most recent application, where we have to 
+authenticate with Firebase and then move on to view, add, edit and delete entries.  
+Note: You must be VERY familiar with the application, its components and its functionality in 
+order to appreciate the test choices as well as the approach to organising tests that has been 
+adopted. 
+This application provides us with more opportunities to discuss Espresso capabilities than a 
+simpler application would facilitate. 
+Just a note – be careful when researching Espresso as a lot of the materials (including 
+Google’s own) refer to its use preJetpack Compose where we have views with ids – that 
+code and its tests are not applicable. Be sure to include Jetpack Compose in any s earches 
+you conduct – and consider the suggestions with caution!  
+In terms of where these tests are located – you need to add them to the folder that is post 
+fixed with (androidTest) – you can see an example below with test classes.  
+ 
+Figure: Espresso Test files as well as additional supporting files (HomeScreen not included in 
+this handout)  
+
+
+--- PAGE 5 ---
+Android Application Development – UI Testing with Espresso – part 1 
+5 
+Author: Phil James  
+build.gradle 
+These are in addition to those included in the previous exercise (not there are two further 
+dependencies – re androidx.ui and androidx.navigation.testing - but Android will install these as 
+you progress through the handout material).  
+val hiltVersion = "2.57.2"  
+androidTestImplementation("com.google.dagger:hilt-android-testing:$hiltVersion")  
+androidTestImplementation("org.mockito:mockito-android:5.11.0") //Instrumented tests  
+androidTestImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0") 
+  
+
+--- PAGE 6 ---
+Android Application Development – UI Testing with Espresso – part 1 
+6 
+Author: Phil James  
+Strings.xml 
+<resources> 
+    <string name="app_name">AuthenticationExample</string> 
+    <string name="id_hint">Id</string>  
+    <string name="id_error_message">Id is blank</string>  
+    <string name="first_name_hint">First Name</string>  
+    <string name="first_name_error_message">Firstname is blank</string>  
+    <string name="surname_hint">Surname</string> 
+    <string name="surname_error_message">Surname is blank</string>  
+    <string name="tel_no_hint">Telephone number</string>  
+    <string name="tel_no_error_message">Telephone number is blank</string>  
+    <string name="description_hint">Description</string> 
+    <string name="description_error_message">Description is blank</string>  
+    <!-- Add Ticket Screen --> 
+    <string name="add_ticket">Add Ticket</string>  
+    <string name="title_hint">Title</string>  
+    <string name="title_error_message">Title is blank</string>  
+    <!-- Home Screen --> 
+    <string name="staff_home">Staff Home</string>  
+    <!-- Manager Home Screen --> 
+    <string name="manager_home">Manager Home</string>  
+    <string name="view_ticket_button">View Ticket</string>  
+    <string name="delete_ticket_button">Delete Ticket</string>  
+    <string name="cancel_deletion_button">Cancel</string> 
+    <string name="confirm_deletion_button">Confirm</string> 
+    <string name="confirm_deletion_dialog_heading">Confirm ticket deletion?</string>  
+    <string name="confirm_deletion_dialog_message">This will delete your ticket and all related 
+notes</string> 
+    <!-- Manager Edit Ticket Screen --> 
+    <string name="manager_edit_ticket">Edit Ticket</string>  
+    <string name="update_status_of_ticket_button">Update Status</string>  
+    <string name="status_options">Status Options</string>  
+    <string name="add_note_button">Add Note</string>  
+    <string name="note_text">Note Details</string>  
+    <string name="note_text_error_message">Note is blank</string>  
+    <!-- LoginScreen --> 
+    <string name="login_screen">Login Screen</string>"  
+    <string name="email">Email</string> 
+    <string name="email_error_message">Please insert a valid email.</string>  
+    <string name="password">Password</string>  
+    <string name="password_error_message">Please insert a valid password</string>  
+    <!-- Sign Up Screen --> 
+    <string name="sign_up_screen">Sign Up Screen</string>"  
+    <string name="verify_email">Verify email</string>  
+    <string name="forgot_password">Forgot password</string>  
+    <string name="sign_up_button">Sign Up</string>  
+    <!-- Buttons --> 
+
+--- PAGE 7 ---
+Android Application Development – UI Testing with Espresso – part 1 
+7 
+Author: Phil James  
+    <string name="add_ticket_button">Add</string> 
+    <string name="back_button">Back</string>  
+    <string name="submit_button">Submit</string> 
+</resources> 
+  
+
+--- PAGE 8 ---
+Android Application Development – UI Testing with Espresso – part 1 
+8 
+Author: Phil James  
+Initial Exposure to Espresso  
+CustomButton 
+Within our project we have two components that we make considerable use of: CustomButton 
+and CustomTextField. 
+We can write UI tests that focus on these in isolation.  
+Here is a reminder of the code for this component – this is particularly important to understand 
+what its parameters are , as well as its behaviour : 
+• it expects a String representing the text it will display 
+• and a function (associated with the name clickButton) which will be executed when we 
+click the button 
+• a modifier that can be used to modify its appearance  
+• we can set its enabled property 
+• its containerColour (we won’t be testing this explicitly here – we could test in several 
+ways) 
+@Composable 
+fun CustomButton(text: String,  
+                  clickButton: () -> Unit, 
+                  modifier: Modifier = Modifier, 
+                    enabled: Boolean = true,  
+                    containerColour: Color = MaterialTheme.colorScheme.primary){  
+    Button( 
+        onClick = clickButton, 
+        modifier = modifier, 
+        enabled = enabled, 
+        shape = RoundedCornerShape (10.dp), 
+        colors = ButtonDefaults.buttonColors(containerColor = containerColour)  
+    ) { 
+        Text(text = text) 
+    } 
+} 
+To identify components on a UI we use SemanticMatchers . T hese allow us to identify controls 
+by such things as: the  text that they display, if they are clickable, if they belong to a group, have a 
+particular parent in the object graph, etc.  
+  
+
+--- PAGE 9 ---
+Android Application Development – UI Testing with Espresso – part 1 
+9 
+Author: Phil James  
+CustomButton Tests 
+UI (instrumented tests) are saved to a specific folder in Android Studio. This is identified as 
+(androidTest), the other folder is included for unit testing.  
+ 
+Figure: Test folders 
+ 
+Figure: Test Results 
+@RunWith(AndroidJUnit4::class) 
+class CustomButtonTest { 
+    private val TEXT_DISPLAY = "button text" 
+ 
+    private val buttonMatcher = hasText(TEXT_DISPLAY) and  
+                                                               hasClickAction() 
+ 
+ 
+ 
+    @get:Rule 
+    var rule = createComposeRule() 
+ 
+ 
+ 
+ 
+    @Test 
+    fun `button displays text, is enabled by default and executes function passed to it when clicked`() { 
+        var sampleStateToTest: Boolean = false 
+ 
+        rule.setContent { 
+            CustomButton( 
+                text = TEXT_DISPLAY, 
+                clickButton = { sampleStateToTest = true } 
+            ) 
+        } 
+ 
+        rule.onNode(buttonMatcher).assertExists()  
+                                                                     .performClick() 
+        assertTrue(sampleStateToTest) 
+    } 
+ 
+ 
+When setting up a test or test class we can define 
+variables as SemanticMatchers – we see one here with 
+buttonMatcher – its identified as having the text 
+TEXT_DISPLAY and is clickable.  
+We could have defined this in the test function itself but  
+as we will go on to see we often need to refer to a specific 
+semantic matcher across several tests so it makes sense 
+to define once – at the top! 
+@get:Rule – defines a rule for the test class on a public 
+field in our class. It precedes any tests (identified by 
+@Test) or test set up function (marked with @Before). 
+createComposeRule() – creates an empty 
+ComponentActivity (as opposed to associating the rule 
+with the MainActivity for example). 
+ 
+@Test Identifies one or more functions as tests – without 
+this annotation they are not executed. Note the use of 
+`tilde` before and after the function name – as opposed 
+to using underscores as this makes the test name more 
+readable. 
+ sampleStateToTest is used to store some value that will 
+be modified when we click our button (as we have made a 
+button action (clickButton) that changes the contents of 
+sampleStateToTest. 
+Note: As I have made a buttonMatcher with specific test 
+(defined by TEXT_DISPLAY) it is important that what we 
+define in our rule conforms to that matcher. 
+This is our Act (from Arrange, Act, Assert), it also includes 
+one Assert (as we make sure that the button is present 
+before continuing). 
+We also Assert that the output of sampleStateToTest is 
+now True. 
+
+--- PAGE 10 ---
+Android Application Development – UI Testing with Espresso – part 1 
+10 
+Author: Phil James  
+   @Test 
+    fun `button is not enabled when enabled is set to false`() { 
+        rule.setContent { 
+            CustomButton( 
+               text = TEXT_DISPLAY, 
+                clickButton = {}, 
+                enabled = false 
+            ) 
+        } 
+ 
+        rule.onNode(buttonMatcher).assertExists()  
+                                                                     .assertIsNotEnabled() 
+    } 
+}  
+ 
+Note: The problem with this approach is that we can (occasionally)find that two or more 
+controls qualify with our semantic rules (or, it may be easier sometimes to identify them in a 
+different way) so we can overcome this by adding a semantics attribute to the modifier.  
+Here I am amending the CustomButton modifier to include this information (after this I can look 
+for this adjusted text when I define a matcher).  
+The contentDescription property is used by tools for accessibility reasons so by adding 
+descriptive computer readable text we are fulfilling two purposes: 1) making our controls – and 
+therefore our app more readable, 2) making it easier to differentiate be tween components in our 
+tests. 
+Button( 
+    onClick = clickButton, 
+    modifier = modifier.semantics { 
+        contentDescription = "$text button" 
+    }, 
+    enabled = enabled, 
+    shape = RoundedCornerShape(10.dp), 
+    colors = ButtonDefaults.buttonColors(containerColor = containerColour) 
+)  
+Important – make sure that the import for contentDescription is 
+androidx.compose.ui.semantics.contentDescription . 
+Following this, we could amend our matcher definition as follows:   
+private val buttonMatcher = hasContentDescription("$TEXT_DISPLAY button") 
+  
+
+--- PAGE 11 ---
+Android Application Development – UI Testing with Espresso – part 1 
+11 
+Author: Phil James  
+CustomTextField 
+Start by reviewing the component code and, if necessary running the app and reviewing the 
+components behaviour.  
+There are a number of parameters for this component so we can, and should consider all of 
+these for candidate tests as they are included for a reason. That said, we might decide that 
+some of these might be less useful to test (at least presently) than othe rs. 
+hintText why is this needed, when is this shown or hidden – what might 
+we test about this? 
+text why is this needed, what might we test about this?  
+isPasswordField why is this needed, when is this shown or hidden – what might 
+we test about this? 
+onValueChange why is this needed, what might we test about this?  
+errorMessage why is this needed, when is this shown or hidden – what might 
+we test about this? 
+errorPresent why is this needed, what might we test about this?  
+minimumNumberOfLines why is this needed, what might we test about this?  
+maximumNumberOfLines why is this needed, what might we test about this?  
+ 
+@Composable 
+fun CustomTextField(modifier: Modifier = Modifier, 
+                    hintText: String, 
+                    text: String, 
+                    isPasswordField: Boolean = false,  
+                    onValueChange: (String) -> Unit, 
+                    errorMessage: String, 
+                    errorPresent: Boolean, 
+                    minimumNumberOfLines: Int = 1, 
+                    maximumNumberOfLines: Int = 1 
+){ 
+    Surface(modifier = Modifier.padding(10.dp)) { 
+        OutlinedTextField( 
+            value = text, 
+            onValueChange = onValueChange, 
+            isError = errorPresent, 
+            singleLine = false, 
+            minLines = minimumNumberOfLines, 
+            maxLines = maximumNumberOfLines, 
+            label = { Text(hintText) }, 
+            visualTransformation =  if (isPasswordField) PasswordVisualTransformation('*') 
+                                    else VisualTransformation.None, 
+            modifier = modifier.fillMaxWidth(0.8f)  
+                            .verticalScroll(rememberScrollState()) 
+        ) 
+        Text( 
+            modifier = Modifier.padding(10.dp), 
+            text =  if (errorPresent) errorMessage else "" , 
+
+--- PAGE 12 ---
+Android Application Development – UI Testing with Espresso – part 1 
+12 
+Author: Phil James  
+            fontSize = 14.sp, 
+            color = Color.Red, 
+        ) 
+    } 
+} 
+ 
+ 
+  
+
+--- PAGE 13 ---
+Android Application Development – UI Testing with Espresso – part 1 
+13 
+Author: Phil James  
+CustomTextField Tests 
+Whilst we will have come up with quite a list of tests, I am going to demonstrate a few of these 
+here. 
+ 
+Figure: Test Results for CustomTextField 
+@FixMethodOrder( MethodSorters.DEFAULT) 
+class CustomTextFieldTest { 
+    private val HINT_TEXT = "hint text"  
+    private val TEXT_TO_BE_DISPLAYED = "text"  
+    private var textForInput = ""  
+    private val ERROR_MESSAGE_TEXT = "error displayed"  
+ 
+    @get:Rule 
+    var rule = createComposeRule () 
+ 
+    @Test 
+    fun `check default state of the text field with text present`() {  
+        rule.setContent { 
+            CustomTextField( 
+                hintText = HINT_TEXT, 
+                text = TEXT_TO_BE_DISPLAYED, 
+                isPasswordField = false, 
+                onValueChange = { textForInput = it }, 
+                errorMessage = ERROR_MESSAGE_TEXT, 
+                errorPresent = false 
+            ) 
+        } 
+ 
+        rule.onNodeWithText(HINT_TEXT).assertIsDisplayed() 
+        rule.onNodeWithText(TEXT_TO_BE_DISPLAYED).assertIsDisplayed () 
+        rule.onNodeWithText(ERROR_MESSAGE_TEXT).assertIsNotDisplayed () 
+ 
+    } 
+ 
+ 
+ 
+ 
+ 
+
+
+--- PAGE 14 ---
+Android Application Development – UI Testing with Espresso – part 1 
+14 
+Author: Phil James  
+    @Test 
+    fun `check state of the text field when additional text is added`() {  
+       val additionalTextForInput = "something" 
+ 
+        rule.setContent { 
+            CustomTextField( 
+                hintText = "" , 
+                text = TEXT_TO_BE_DISPLAYED, 
+                isPasswordField = false, 
+                onValueChange = { textForInput = it }, 
+                errorMessage = "" , 
+                errorPresent = false 
+            ) 
+        } 
+ 
+        rule.onNodeWithText(TEXT_TO_BE_DISPLAYED).performTextInput(additionalTextForInput) 
+ 
+        rule.onNodeWithText(ERROR_MESSAGE_TEXT).assertIsNotDisplayed () 
+        //Cursor is not at the end and setting the mouse cursor as such requires modification to 
+onValueChange 
+        assertEquals(textForInput, additionalTextForInput.plus(TEXT_TO_BE_DISPLAYED)) 
+    } 
+ 
+    @Test 
+    fun `when errorPresent is true an error message is displayed`() {  
+        //As validation of the button is external and this component is tested separately  
+        //we need to set the errorPresent to true explicitly 
+        rule.setContent { 
+            CustomTextField( 
+                hintText = HINT_TEXT, 
+                text = "" , 
+                isPasswordField = false, 
+                onValueChange = { }, 
+                errorMessage = ERROR_MESSAGE_TEXT, 
+                errorPresent = true 
+            ) 
+        } 
+ 
+        rule.onNodeWithText(ERROR_MESSAGE_TEXT).assertIsDisplayed() 
+        //Generic check but ensures that the error flag is active for accessibility reasons  
+        rule.onNodeWithText(HINT_TEXT).assert( 
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Error) 
+        ) 
+    } 
+ 
+ 
+
+--- PAGE 15 ---
+Android Application Development – UI Testing with Espresso – part 1 
+15 
+Author: Phil James  
+ 
+    @Test 
+    fun `text field does not display plain text when isPasswordField is true`() {  
+        val passwordText = "my password" 
+        val expectedMask = "*" .repeat(passwordText.length) 
+        rule.setContent { 
+            CustomTextField( 
+                hintText = HINT_TEXT, 
+                text = passwordText, 
+                isPasswordField = true, //mask password 
+                onValueChange = { }, 
+                errorMessage = ERROR_MESSAGE_TEXT, 
+                errorPresent = false 
+            ) 
+        } 
+        //inputText property still has the plain text password - so looking for passwordText  
+        //would find the plain text password 
+        //rule.onNodeWithText(passwordText).assertExists() 
+ 
+        rule.onNodeWithText(HINT_TEXT).assert(hasText(expectedMask)) 
+    } 
+} 
+ 
+  
+
+--- PAGE 16 ---
+Android Application Development – UI Testing with Espresso – part 1 
+16 
+Author: Phil James  
+BottomNavBar 
+Optionally I have added semantic modifiers for both the bottom nav bar – using 
+contentDescription as “bottom nav” as well as for each nav bar item where the text (found in 
+item.route – check the NavigationGraph for the list) sets the contentDescription to “nav ” 
+followed by the item.route value (e.g. Add) – so that would be “nav Add” .   
+ 
+Note – I am sure a hard coded String here but we would define a String resource.  
+NavigationBar( 
+    modifier = Modifier.semantics { contentDescription = "bottom navigation bar" }, 
+Then a little further down - this will make each nav bar item uniquely identifiable by the 
+contentDescription alone rather than checking for the text + clickable or hasSibling (examples 
+of this in the tests later on).  
+Icon( 
+    painter = painterResource(id = item.icon), 
+    contentDescription = "navigation destination " + item.route 
+) 
+testTag 
+In some documentation you will read about testTag. This allows us to add a test specific 
+identifier to a component – despite its convenience, it is to be used when normal semantics fail 
+to identify a component (which in reality is not that often).  Some regard the inclusion of testTag 
+content for components as ‘polluting’ the UI tree, as its sole purpose is to be used for testing 
+rather than in the natural usage of the UI.  
+ 
+  
+
+--- PAGE 17 ---
+Android Application Development – UI Testing with Espresso – part 1 
+17 
+Author: Phil James  
+Before we continue… 
+build.gradle (module) 
+Further up in the same file – the HiltTestRunner file will be included along with the tests in the 
+androidTest folder. 
+defaultConfig { 
+    applicationId = "com.example.authenticationexample" 
+    minSdk = 35  
+    targetSdk = 36  
+    versionCode = 1  
+    versionName = "1.0"  
+    testInstrumentationRunner = "com.example.authenticationexample.HiltTestRunner" 
+  //  testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"  
+} 
+If we do not amend this then we will get the compiler complaining when we try to implement the 
+Hilt tests that follow. 
+  
+
+--- PAGE 18 ---
+Android Application Development – UI Testing with Espresso – part 1 
+18 
+Author: Phil James  
+HiltTestRunner (androidTest) 
+class HiltTestRunner : AndroidJUnitRunner() {  
+    override fun newApplication(cl: ClassLoader?, name: String?, context: Context?): Application 
+{ 
+        return super.newApplication(cl, HiltTestApplication::class.java.name, context)  
+    } 
+} 
+TestAuthModule (androidTest) 
+We need to replace the actual dependencies with ‘mocked’ ones.  
+@Module 
+@InstallIn(SingletonComponent::class) 
+object TestAuthModule {  
+    @Provides 
+    @Singleton 
+    fun provideAuthRepo(): AuthRepo = Mockito.mock(AuthRepo::class. java) 
+ 
+    @Provides 
+    @Singleton 
+    fun provideTicketRepo(): TicketRepo = Mockito.mock(TicketRepo::class.java) 
+    @Provides 
+    @Singleton 
+    fun provideUserRepo(): UserRepo = Mockito.mock(UserRepo::class. java) 
+    @Provides 
+    @Singleton 
+    fun provideFirebaseAuth(): FirebaseAuth = Mockito.mock(FirebaseAuth::class.java) 
+ 
+    @Provides 
+    @Singleton 
+    fun provideFirestore(): FirebaseFirestore = Mockito.mock(FirebaseFirestore::class.java) 
+} 
+  
+
+--- PAGE 19 ---
+Android Application Development – UI Testing with Espresso – part 1 
+19 
+Author: Phil James  
+HiltTestActivity (androidTest) 
+@AndroidEntryPoint 
+class HiltTestActivity : ComponentActivity() 
+Where is this file referred to?  
+We need to general a new Manifest.xml file for testing.  
+Go to your app folder -> app -> src 
+Add a new folder called debug  
+In that folder create the following file:  
+AndroidManifest.xml 
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"> 
+    <application> 
+        <activity  
+            android:name=" .HiltTestActivity" 
+            android:exported="false" /> 
+    </application> 
+</manifest> 
+Once added it will appear in Android Studio as follows:  
+ 
+Ignore that it is greyed out!  
+ 
+  
+
+
+--- PAGE 20 ---
+Android Application Development – UI Testing with Espresso – part 1 
+20 
+Author: Phil James  
+LoginScreenTests 
+We will start by looking at the initial screen presented when that application starts.  
+  
+ 
+What we can see from the above (look at the LoginScreen code) is that we have:  
+• CustomTextField for the email 
+• CustomTextField for the password 
+• CustomButton for Submit  
+• CustomButton for Forgot password  
+• CustomButton for Sign Up  
+• No nav bar  
+  
+Before we write a test we want to run our application as well as 
+look at the components used to construct that particular view.  
+What do we see is included in our view? 
+It is worth reviewing the LoginScreen code  (files shown below) 
+ 
+As well as the shared components that feature on some or all 
+screens (files shown below)  
+ 
+
+
+--- PAGE 21 ---
+Android Application Development – UI Testing with Espresso – part 1 
+21 
+Author: Phil James  
+We typically provide the following tests:  
+1. Check that all controls we expect to be there are there – remember that we have 
+designed it this way so we want a test to check that it is that way (remember that these 
+tests are meant to be run many times over the life of the app so initially it might be fine 
+but later on an unintentional change may affect the layout and the test would/should 
+identify that. 
+2. Pressing the Sign Up button will take us to the sign up screen  
+3. Entering a valid username and password - then pressing submit - takes us to the home 
+screen 
+4. Entering invalid details – then pressing submit - does not take us to the home screen and 
+will present an error message (via a Snackbar – which is testable) 
+5. Pressing the Forgot password button (after entering a valid email) will cause the 
+password to be sent to the user  
+6. Pressing the Forgot password button (after entering an invalid email) will cause an error 
+message to be displayed 
+ 
+ 
+  
+
+--- PAGE 22 ---
+Android Application Development – UI Testing with Espresso – part 1 
+22 
+Author: Phil James  
+LoginScreenTests  
+ 
+@HiltAndroidTest 
+@UninstallModules(AuthModule::class) 
+class LoginScreenTests { 
+    val VALID_PASSWORD = "passwordpassword" 
+    lateinit var emailAddressTextFieldMatcher: SemanticsMatcher 
+    lateinit var passwordTextFieldMatcher: SemanticsMatcher 
+    lateinit var submitButtonMatcher: SemanticsMatcher 
+    lateinit var forgotPasswordButtonMatcher: SemanticsMatcher 
+    lateinit var signUpButtonMatcher: SemanticsMatcher 
+ 
+    @Inject 
+    lateinit var authRepo: AuthRepo  
+    @Inject 
+    lateinit var userRepo: UserRepo 
+    @Inject 
+    lateinit var ticketRepo: TicketRepo //destination from login screen retrieves tickets for the user  
+ 
+    @get:Rule(order = 0)  
+    var hiltRule = HiltAndroidRule(this)  
+ 
+    @get:Rule(order = 1)  
+    var rule = createAndroidComposeRule <MainActivity>() 
+ 
+ 
+    @Before 
+    fun setUp() { 
+        hiltRule.inject() 
+ 
+        emailAddressTextFieldMatcher = hasText(rule.activity.getString(R.string.email)) 
+        passwordTextFieldMatcher = hasText(rule.activity.getString(R.string.password)) 
+        submitButtonMatcher = hasText(rule.activity.getString(R.string.submit_button)) and 
+hasClickAction () 
+        forgotPasswordButtonMatcher = hasText( rule.activity.getString(R.string.forgot_password)) 
+and hasClickAction () 
+        signUpButtonMatcher = hasText(rule.activity.getString(R.string.sign_up_button )) and 
+hasClickAction () 
+    } 
+ 
+
+
+--- PAGE 23 ---
+Android Application Development – UI Testing with Espresso – part 1 
+23 
+Author: Phil James  
+    fun performFailedLoginTest(email: String,  
+                                 password: String 
+    ){ 
+        val exception = Exception("") //set the message to ""  
+        runBlocking { 
+            whenever(authRepo.signInWithEmailAndPassword(email, password)) 
+                .thenReturn(Response.Failure(exception)) 
+        } 
+    } 
+ 
+    fun performSuccessfulLogin(uid: String,  
+                                 email: String, 
+                                role: UserRole 
+    ) { 
+ 
+        val mockUser = mock(FirebaseUser::class.java) 
+        whenever(mockUser.uid).thenReturn(uid) 
+        whenever(mockUser.isEmailVerified).thenReturn(true) 
+ 
+        whenever(authRepo.currentUser).thenReturn(mockUser) 
+        whenever(authRepo.getUserId()).thenReturn(uid) 
+ 
+        //actions have suspending function so use runBlocking  
+        runBlocking { 
+            whenever(authRepo.signInWithEmailAndPassword(email, VALID_PASSWORD)) 
+                .thenReturn(Response.Success) 
+            whenever(userRepo.getUserRole(uid)).thenReturn(role) 
+        } 
+ 
+        //Mock the Ticket Repo to avoid a null pointer exception when the destination vm requires a 
+flow 
+        whenever(ticketRepo.findByUserId(uid)).thenReturn(flowOf(emptyList())) //staff  
+        whenever(ticketRepo.findAll()).thenReturn(flowOf(emptyList())) //manager  
+ 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(email) 
+        rule.onNode(passwordTextFieldMatcher).performTextInput(VALID_PASSWORD) 
+        rule.onNode(submitButtonMatcher).performClick() 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+
+--- PAGE 24 ---
+Android Application Development – UI Testing with Espresso – part 1 
+24 
+Author: Phil James  
+ 
+    @Test 
+    fun `check the initial state of the login in page`() {  
+        val loginPage = hasContentDescription (rule.activity.getString(R.string.login_screen )) 
+        rule.onNode(loginPage).assertExists() 
+ 
+        rule.onNode(submitButtonMatcher).assertExists() 
+        rule.onNode(forgotPasswordButtonMatcher).assertExists() 
+        rule.onNode(signUpButtonMatcher).assertExists() 
+ 
+        rule.onNode(emailAddressTextFieldMatcher).assertExists() 
+        rule.onNode(passwordTextFieldMatcher).assertExists() 
+    } 
+ 
+    @Test 
+    fun `check if navigated to the sign up page when sign up button clicked`(){  
+        rule.onNode(signUpButtonMatcher).performClick() 
+ 
+        val signUpPage = hasContentDescription (rule.activity.getString(R.string.sign_up_screen)) 
+        rule.onNode(signUpPage).assertExists() 
+    } 
+ 
+    @Test 
+    fun `providing incorrect email causes validation to be displayed`(){  
+        val invalidEmail = "test"  
+ 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(invalidEmail) 
+        rule.onNode(passwordTextFieldMatcher).performTextInput(VALID_PASSWORD) 
+ 
+        
+rule.onNodeWithText(rule.activity.getString((R.string.email_error_message ))).assertIsDisplayed (
+) 
+        rule.onNode(submitButtonMatcher).assertIsDisplayed().assertIsNotEnabled () 
+    } 
+ 
+    //Add test for incorrect password as well - same idea as above 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+--- PAGE 25 ---
+Android Application Development – UI Testing with Espresso – part 1 
+25 
+Author: Phil James  
+ 
+    @Test 
+    fun `providing a valid email and password that are not registered displays an error message`(){  
+        val validButUnknownEmail = "someone@email.com" 
+        val errorMessage = "Unable to sign in:"  
+        performFailedLoginTest(validButUnknownEmail, VALID_PASSWORD); 
+ 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(validButUnknownEmail)  
+        rule.onNode(passwordTextFieldMatcher).performTextInput(VALID_PASSWORD) 
+        rule.onNode(submitButtonMatcher).performClick() 
+ 
+        rule.waitUntil(1000) { 
+            rule.onAllNodesWithText(errorMessage, substring = true)  
+                .fetchSemanticsNodes().isNotEmpty() 
+        } 
+        rule.onNodeWithText(errorMessage, substring = true).assertIsDisplayed() 
+            //rule.onRoot().printToLog("DEBUG") 
+    } 
+ 
+    @Test 
+    fun `destination is the staff home page when correct staff email and password are entered`() {  
+        performSuccessfulLogin( 
+            uid = "111" , 
+            email = "staff@example.com" , 
+            role = UserRole.STAFF 
+        ) 
+        rule.onNodeWithText(rule.activity.getString( R.string.staff_home)).assertIsDisplayed() 
+    } 
+ 
+    @Test 
+    fun `destination is the manager home page when correct manager email and password are 
+entered`() { 
+        performSuccessfulLogin( 
+            uid = "222" , 
+            email = "manager@example.com" , 
+            role = UserRole.MANAGER 
+        ) 
+        rule.onNodeWithText(rule.activity.getString(  R.string.manager_home)).assertIsDisplayed() 
+    } 
+} 
+ 
+  
+
+--- PAGE 26 ---
+Android Application Development – UI Testing with Espresso – part 1 
+26 
+Author: Phil James  
+If you compare this with our tests for CustomButton and CustomTextField where we used 
+createComposeRule()  and then defined the setContent in a function, here we are allowing the 
+app to take us to the first Login Screen component via the NavigationGraph  rather than just 
+setting up a component. 
+  
+
+--- PAGE 27 ---
+Android Application Development – UI Testing with Espresso – part 1 
+27 
+Author: Phil James  
+SignUpScreenTest 
+ 
+@HiltAndroidTest 
+@UninstallModules(AuthModule::class) 
+@FixMethodOrder( MethodSorters.DEFAULT) 
+class SignUpScreenTests { 
+    val VALID_FIRSTNAME = "Phil"  
+    val VALID_SURNAME = "James" 
+    val VALID_EMAIL = "newuser@email.com" 
+    val VALID_PASSWORD = "passwordpassword" 
+ 
+    lateinit var signUpButtonMatcher: SemanticsMatcher 
+    lateinit var firstNameMatcher: SemanticsMatcher 
+    lateinit var surnameMatcher: SemanticsMatcher 
+    lateinit var emailAddressTextFieldMatcher: SemanticsMatcher 
+    lateinit var passwordTextFieldMatcher: SemanticsMatcher 
+    lateinit var submitButtonMatcher: SemanticsMatcher 
+    val bottomNavBar = hasContentDescription ("bottom navigation") //make a string  
+ 
+    @get:Rule(order = 0)  
+    var hiltRule = HiltAndroidRule(this)  
+ 
+    @get:Rule(order = 1)  
+    var rule = createAndroidComposeRule <MainActivity>() 
+ 
+    @Inject 
+    lateinit var authRepo: AuthRepo  
+ 
+    @Before 
+    fun setUp() { 
+        hiltRule.inject() 
+ 
+        submitButtonMatcher = hasText(rule.activity.getString(R.string.submit_button)) and 
+hasClickAction () 
+        signUpButtonMatcher = hasText(rule.activity.getString(R.string.sign_up_button )) and 
+hasClickAction () 
+        firstNameMatcher = hasText(rule.activity.getString(R.string.first_name_hint)) 
+        surnameMatcher = hasText(rule.activity.getString(R.string.surname_hint )) 
+        emailAddressTextFieldMatcher = hasText(rule.activity.getString(R.string.email)) 
+        passwordTextFieldMatcher = hasText(rule.activity.getString(R.string.password)) 
+    } 
+ 
+
+
+--- PAGE 28 ---
+Android Application Development – UI Testing with Espresso – part 1 
+28 
+Author: Phil James  
+ 
+    @Test 
+    fun `check default state of the sign up screen`() {  
+        rule.onNode(signUpButtonMatcher).performClick() 
+        // on sign up page 
+        val signUpPage = hasContentDescription (rule.activity.getString(R.string.sign_up_screen)) 
+        rule.onNode(signUpPage).assertExists() 
+ 
+        rule.onNode(bottomNavBar).assertDoesNotExist() 
+        rule.onNode(emailAddressTextFieldMatcher).assertExists() 
+        rule.onNode(passwordTextFieldMatcher).assertExists() 
+        rule.onNode(submitButtonMatcher).assertExists() 
+    } 
+ 
+    @Test 
+    fun `submit invalid email but valid password`() {  
+        val blankEmail = ""  
+        rule.onNode(signUpButtonMatcher).performClick() 
+ 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(blankEmail) 
+        rule.onNode(passwordTextFieldMatcher).performTextInput(VALID_PASSWORD) 
+        rule.onNode(submitButtonMatcher).performClick() 
+    } 
+ 
+    @Test 
+    fun `submit valid email but invalid password`() {  
+        val blankPassword = ""  
+        rule.onNode(signUpButtonMatcher).performClick() 
+ 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(VALID_EMAIL) 
+        rule.onNode(passwordTextFieldMatcher).performTextInput(blankPassword) 
+        rule.onNode(submitButtonMatcher).performClick() 
+    } 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+
+--- PAGE 29 ---
+Android Application Development – UI Testing with Espresso – part 1 
+29 
+Author: Phil James  
+ 
+    @Test 
+    fun `enter valid sign up details`(){  
+        val uid = "111"  
+        val mockUser = mock(FirebaseUser::class.java) 
+        whenever(mockUser.uid).thenReturn(uid) 
+        whenever(authRepo.getUserId()).thenReturn(uid) 
+ 
+        runBlocking { 
+            whenever(authRepo.signUpWithEmailAndPassword(VALID_EMAIL, VALID_PASSWORD)) 
+                .thenReturn(Response.NotConfirmed) 
+            whenever(authRepo.sendEmailVerification()) 
+                .thenReturn(Response.Success) 
+           //no need to do this: 
+whenever(userRepo.createUserProfile(validUser)).thenReturn(Response.Success)  
+        } 
+ 
+        val confirmationMessage =  "Confirm details via email"  
+ 
+        rule.onNode(signUpButtonMatcher).performClick() 
+ 
+        rule.onNode(firstNameMatcher).performTextInput(VALID_FIRSTNAME) 
+        rule.onNode(surnameMatcher).performTextInput(VALID_SURNAME) 
+        rule.onNode(emailAddressTextFieldMatcher).performTextInput(VALID_EMAIL) 
+        rule.onNode(passwordTextFieldMatcher).performTextInput(VALID_PASSWORD) 
+        rule.onNode(submitButtonMatcher).performClick() 
+        //Should display confirmation (pause to allow display)  
+        rule.waitUntil(1000) { 
+            rule.onAllNodesWithText(confirmationMessage, substring = true) 
+                .fetchSemanticsNodes().isNotEmpty() 
+        } 
+        rule.onNodeWithText(confirmationMessage, substring = true). assertIsDisplayed() 
+        //Saves user details to firestore but we are not testing that...  
+    } 
+} 
+ 
+  
+
+--- PAGE 30 ---
+Android Application Development – UI Testing with Espresso – part 1 
+30 
+Author: Phil James  
+ 
+TestSuite 
+We can add a file like this  to orchestrate one or more class tests easily  (but we can right click on 
+the test folder and run all test files with in it, if we don’t want to define a file like this).  
+@RunWith(Suite::class) 
+@Suite.SuiteClasses( 
+                CustomButtonTest::class, 
+                CustomTextFieldTest::class, 
+                LoginScreenTest::class, 
+                SignUpScreenTest::class 
+                ) 
+class TestSuite{ 
+} 
+ 
+We will consider the individual screen tests (other than LoginScreen and SignUpScreen) in the 
+next handout. 
